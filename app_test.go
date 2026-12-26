@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -173,6 +174,9 @@ func TestConnectClaude(t *testing.T) {
 }
 
 func TestHelper(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in for docker is a shell script")
+	}
 	d := t.TempDir()
 	os.WriteFile(d+"/docker", []byte("#!/bin/sh\nif [ \"$1\" = ps ]; then echo '{\"Names\":\"tracker\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"Image\":\"t\"}'; else echo \"$@\" >> "+d+"/log; fi\n"), 0o755)
 	t.Setenv("PATH", d+":"+os.Getenv("PATH"))

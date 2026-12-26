@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/binary"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -57,7 +59,7 @@ func TestProtect(t *testing.T) {
 	}
 	found := false
 	for _, n := range processNames() {
-		found = found || n == "cc_test.exe"
+		found = found || strings.EqualFold(n, filepath.Base(os.Args[0]))
 	}
 	if !found {
 		t.Error("can't see running programs", processNames())

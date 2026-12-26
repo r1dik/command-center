@@ -85,8 +85,8 @@ func (o *com) flag(method int) bool {
 	return o.call(method, uintptr(unsafe.Pointer(&v))) == nil && v != 0
 }
 
-// wait finishes an asynchronous call. results is where GetResults sits: 8, or 10 for calls that report progress.
-func (o *com) wait(results int, out unsafe.Pointer) error {
+// wait finishes an asynchronous call and releases it.
+func (o *com) wait(out unsafe.Pointer) error {
 	defer o.release()
 	var info *com
 	if err := o.call(0, uintptr(unsafe.Pointer(&iidAsyncInfo)), uintptr(unsafe.Pointer(&info))); err != nil {
@@ -96,7 +96,7 @@ func (o *com) wait(results int, out unsafe.Pointer) error {
 	for end := time.Now().Add(3 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		switch info.number(7) {
 		case 1:
-			return o.call(results, uintptr(out))
+			return o.call(8, uintptr(out))
 		case 0:
 			if time.Now().Before(end) {
 				continue
@@ -109,13 +109,13 @@ func (o *com) wait(results int, out unsafe.Pointer) error {
 	}
 }
 
-func (o *com) waitObject(method, results int) (*com, error) {
+func (o *com) waitObject(method int) (*com, error) {
 	op, err := o.object(method)
 	if err != nil {
 		return nil, err
 	}
 	var out *com
-	if err := op.wait(results, unsafe.Pointer(&out)); err != nil {
+	if err := op.wait(unsafe.Pointer(&out)); err != nil {
 		return nil, err
 	}
 	if out == nil {
@@ -138,7 +138,7 @@ func openMedia() (*com, error) {
 		return nil, fmt.Errorf("this Windows doesn't share what's playing (%#x)", uint32(r))
 	}
 	defer statics.release()
-	return statics.waitObject(6, 8)
+	return statics.waitObject(6)
 }
 
 func playbackOf(s *com) (status int32, next, prev bool) {
@@ -161,7 +161,7 @@ func artOf(props *com) (string, []byte) {
 		return "", nil
 	}
 	defer ref.release()
-	ras, err := ref.waitObject(6, 10)
+	ras, err := ref.waitObject(6)
 	if err != nil {
 		return "", nil
 	}
@@ -224,11 +224,11 @@ func mediaLoop(a *App) {
 		if m, ok := map[string]int{"toggle": 20, "next": 16, "prev": 17}[cmd]; ok {
 			if op, err := s.object(m); err == nil {
 				var done byte
-				op.wait(8, unsafe.Pointer(&done))
+				op.wait(unsafe.Pointer(&done))
 			}
 			return // the next look, a moment later, shows the result
 		}
-		props, err := s.waitObject(7, 8)
+		props, err := s.waitObject(7)
 		if err != nil {
 			return
 		}
