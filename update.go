@@ -23,6 +23,10 @@ import (
 // Updates only ever come from there, and only when the user presses the button.
 var repo = ""
 
+const github = "https://api.github.com"
+
+var apiBase = github // changed only when rehearsing an update
+
 const (
 	appAsset    = "CommandCenter.exe"
 	helperAsset = "ServerHelper.exe"
@@ -65,7 +69,7 @@ type updater struct {
 }
 
 func newUpdater() *updater {
-	return &updater{"https://api.github.com", &http.Client{Timeout: 5 * time.Minute}}
+	return &updater{apiBase, &http.Client{Timeout: 5 * time.Minute}}
 }
 
 func (u *updater) latest(ctx context.Context) (release, error) {
@@ -104,7 +108,7 @@ func (u *updater) fetch(ctx context.Context, rel release, name, to string) error
 		if !ok || len(want) != 64 {
 			return errors.New("the download has no fingerprint to check, so I didn't use it")
 		}
-		if p, err := url.Parse(a.URL); err != nil || (u.api == "https://api.github.com" && (p.Scheme != "https" || p.Host != "github.com" || !strings.HasPrefix(p.Path, "/"+repo+"/releases/download/"))) {
+		if p, err := url.Parse(a.URL); err != nil || (u.api == github && (p.Scheme != "https" || p.Host != "github.com" || !strings.HasPrefix(p.Path, "/"+repo+"/releases/download/"))) {
 			return errors.New("the download points somewhere unexpected, so I didn't use it")
 		}
 		req, err := http.NewRequestWithContext(ctx, "GET", a.URL, nil)
