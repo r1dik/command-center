@@ -11,10 +11,13 @@ $u = $c.DisplayUpdater
 $u.Type = 'Music'
 $u.MusicProperties.Title = 'Test song'
 $u.MusicProperties.Artist = 'Test artist'
-$png = New-Object IO.MemoryStream
+[Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime] | Out-Null
+$png = Join-Path $env:TEMP 'cover.png'
 (New-Object Drawing.Bitmap 32, 32).Save($png, [Drawing.Imaging.ImageFormat]::Png)
-$png.Position = 0
-$u.Thumbnail = [Windows.Storage.Streams.RandomAccessStreamReference]::CreateFromStream([IO.WindowsRuntimeStreamExtensions]::AsRandomAccessStream($png))
+$asTask = [WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
+$task = $asTask.MakeGenericMethod([Windows.Storage.StorageFile]).Invoke($null, @([Windows.Storage.StorageFile]::GetFileFromPathAsync($png)))
+$task.Wait()
+$u.Thumbnail = [Windows.Storage.Streams.RandomAccessStreamReference]::CreateFromFile($task.Result)
 $u.Update()
 "player ready"
 Start-Sleep 90
