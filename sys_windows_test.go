@@ -105,5 +105,5 @@ func TestNowPlaying(t *testing.T) {
 			return
 		}
 	}
-	t.Errorf("nothing found: %+v", a.state.Media)
+	t.Errorf("nothing found: %+v, cover: %v", a.state.Media, a.artProblem.Load())
 }

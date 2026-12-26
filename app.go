@@ -84,9 +84,10 @@ type App struct {
 	quit    chan struct{}
 	once    sync.Once
 
-	mediaCmd chan string
-	art      artwork
-	artID    string
+	mediaCmd   chan string
+	art        artwork
+	artID      string
+	artProblem atomic.Value // why the last cover didn't load, for the test
 
 	latest        release
 	helperVersion string

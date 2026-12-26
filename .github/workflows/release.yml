@@ -23,7 +23,7 @@ jobs:
           go version
       - name: Test
         run: |
-          $p = Start-Process powershell -ArgumentList "-NoProfile","-ExecutionPolicy","Bypass","-File","testdata\player.ps1" -PassThru -RedirectStandardOutput out.txt -RedirectStandardError err.txt
+          $p = Start-Process powershell -ArgumentList "-NoProfile","-MTA","-ExecutionPolicy","Bypass","-File","testdata\player.ps1" -PassThru -RedirectStandardOutput out.txt -RedirectStandardError err.txt
           Start-Sleep 8
           Get-Content out.txt, err.txt
           $env:MEDIA_TEST = "1"

@@ -155,32 +155,36 @@ func playbackOf(s *com) (status int32, next, prev bool) {
 	return
 }
 
-func artOf(props *com) (string, []byte) {
+func artOf(props *com) (string, []byte, error) {
 	ref, err := props.object(15)
 	if err != nil {
-		return "", nil
+		return "", nil, fmt.Errorf("no cover: %w", err)
 	}
 	defer ref.release()
 	ras, err := ref.waitObject(6)
 	if err != nil {
-		return "", nil
+		return "", nil, fmt.Errorf("opening the cover: %w", err)
 	}
 	defer ras.release()
 	var st *com
 	if r, _, _ := pStreamOver.Call(uintptr(unsafe.Pointer(ras)), uintptr(unsafe.Pointer(&iidStream)), uintptr(unsafe.Pointer(&st))); int32(r) < 0 || st == nil {
-		return "", nil
+		return "", nil, fmt.Errorf("reading the cover: %#x", uint32(r))
 	}
 	defer st.release()
 	var out []byte
 	buf := make([]byte, 64<<10)
 	for len(out) < 3<<20 {
 		var n uint32
-		if st.call(3, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), uintptr(unsafe.Pointer(&n))) != nil || n == 0 {
+		if err = st.call(3, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), uintptr(unsafe.Pointer(&n))); err != nil || n == 0 {
 			break
 		}
 		out = append(out, buf[:n]...)
 	}
-	return imageType(out), out
+	typ := imageType(out)
+	if typ == "" {
+		return "", nil, fmt.Errorf("the cover isn't a picture (%d bytes, %v)", len(out), err)
+	}
+	return typ, out, nil
 }
 
 // mediaLoop owns every media object, because they must stay on one thread.
@@ -246,7 +250,8 @@ func mediaLoop(a *App) {
 			a.setMedia(n, "", nil)
 			return
 		}
-		typ, art := artOf(props)
+		typ, art, err := artOf(props)
+		a.artProblem.Store(fmt.Sprint(err))
 		if typ != "" {
 			artFor = key // otherwise try again: covers often arrive a little late
 		}
