@@ -42,4 +42,10 @@ jobs:
           if ($env:GITHUB_REF_TYPE -eq "tag" -and "v$v" -ne $env:GITHUB_REF_NAME) { throw "tag and version differ" }
       - name: Release
         if: github.ref_type == 'tag'
-        run: gh release create $env:GITHUB_REF_NAME CommandCenter.exe ServerHelper.exe --repo $env:GITHUB_REPOSITORY --title $env:GITHUB_REF_NAME --notes "See the README for how to install. If you already have it, press the update button."
+        run: |
+          # Publishing a release on GitHub makes its tag, which starts this. Pushing a tag works too.
+          gh release view $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY --title $env:GITHUB_REF_NAME --notes "See the README for how to install. If you already have it, press the update button."
+          }
+          gh release upload $env:GITHUB_REF_NAME CommandCenter.exe ServerHelper.exe --repo $env:GITHUB_REPOSITORY --clobber

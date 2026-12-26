@@ -33,4 +33,4 @@ go build -ldflags "-s -w -H=windowsgui" -o CommandCenter.exe .
 go build -ldflags "-s -w" -o ServerHelper.exe .
 ```
 
-Releases are built by the workflow in `.github/workflows` when a version tag is pushed. Forks update from their own releases.
+Releases are built by the workflow in `.github/workflows` when a release is published or a version tag is pushed. Forks update from their own releases.
