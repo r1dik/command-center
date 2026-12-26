@@ -1,0 +1,36 @@
+# Command Center
+
+An always-on dashboard for an ultrawide monitor, for Windows. It shows PC stats, what's playing, a home server's services, Docker containers and AMP game servers, and opens a companion page when a game starts. It has an MCP server built in, so Claude can add and change panels while you watch.
+
+It's written in Go with no third-party packages. The window is Microsoft Edge in app mode.
+
+## Install
+
+1. Download `CommandCenter.exe` from the latest release, put it in a folder it can stay in, and open it. Windows may warn that it isn't signed.
+2. To let Claude change the dashboard, choose **Settings > Connect Claude**, then quit and reopen the Claude desktop app.
+
+### Server helper (optional)
+
+1. Run `ServerHelper.exe` on the server. If Windows asks, allow private networks only.
+2. Copy the address and key it shows into **Settings** on the PC. The key travels unencrypted, so keep this on your home network or a VPN such as Tailscale.
+3. For AMP game servers, type `amp` in the helper window and log in. Use a separate AMP user without two-factor sign-in. The password is encrypted by Windows and stays on the server.
+4. To start the helper with Windows, put a shortcut to it in the folder that opens from Win+R, `shell:startup`.
+
+## Good to know
+
+- **Updates:** a button appears when a new release is out. Nothing updates until you press it, and downloads are checked against the fingerprint GitHub publishes.
+- **Now playing:** follows whichever player started last, such as Spotify or YouTube in a browser.
+- **Games:** in Settings, add a line like `Name | Program.exe | https://page-to-open`.
+- **CPU temperature and case fans:** Windows can't read these without a driver. Command Center picks them up from LibreHardwareMonitor if its remote web server is on.
+- **What Claude can do:** change panels, watched services and games, and create, set up and start AMP servers. It can't delete or restart a server, restart containers or accept a game's license.
+- **Your data:** settings are stored in `%APPDATA%\CommandCenter`. Nothing is sent anywhere except to the addresses you add and to GitHub, to check for updates.
+
+## Build
+
+```
+go test .
+go build -ldflags "-s -w -H=windowsgui" -o CommandCenter.exe .
+go build -ldflags "-s -w" -o ServerHelper.exe .
+```
+
+Releases are built by the workflow in `.github/workflows` when a version tag is pushed. Forks update from their own releases.

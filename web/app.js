@@ -1,0 +1,327 @@
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const svg = (tag, at) => { const n = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in at) n.setAttribute(k, at[k]); return n; };
+const set = (n, t) => { if (n.textContent !== t) n.textContent = t; }; // no repaint when nothing changed
+
+const INFO = {
+  "gpu.temp": ["Temperature", "°C"], "gpu.usage": ["GPU load", "%"], "gpu.power": ["Power", "W"], "gpu.fan": ["Fan", "%"], "gpu.clock": ["Clock", "MHz"],
+  "gpu.vram_pct": ["Video memory", "%"], "gpu.vram_used_gb": ["Video memory used", "GB"], "cpu.usage": ["CPU load", "%"], "cpu.temp": ["Temperature", "°C"],
+  "ram.pct": ["Memory", "%"], "ram.used_gb": ["Memory used", "GB"], "ram.total_gb": ["Memory installed", "GB"],
+  "server.cpu": ["CPU load", "%"], "server.ram_pct": ["Memory", "%"], "app.mem_mb": ["This app", "MB"],
+};
+const info = k => {
+  if (INFO[k]) return INFO[k];
+  if (k.startsWith("disk.")) return ["Drive " + k[5].toUpperCase(), "%"];
+  if (k.startsWith("free.")) return ["Drive " + k[5].toUpperCase() + " free", "GB"];
+  if (k.startsWith("fan.")) return [k.slice(4).replace(/_/g, " "), "RPM"];
+  return [k, ""];
+};
+const fmt = v => v == null ? "–" : v >= 100 ? Math.round(v).toLocaleString() : v >= 10 ? String(Math.round(v)) : v.toFixed(1).replace(/\.0$/, "");
+const COLORS = ["var(--s1)", "var(--s2)", "var(--s3)"];
+const SPAN = 600000; // 10 minutes
+
+let state = null, layout = { panels: [] }, arranging = false, dragging = false;
+const hist = {}, live = new Map(); // id -> {key, node, update}
+
+function toast(t) { const n = $("#toast"); n.textContent = t; n.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => n.hidden = true, 5000); }
+async function post(url, body) {
+  const r = await fetch(url, { method: "POST", body: JSON.stringify(body ?? {}) });
+  if (!r.ok) throw Error((await r.text()).trim() || "That didn't work");
+  return r.json();
+}
+const attempt = f => async (...a) => { try { await f(...a); } catch (e) { toast(e.message); } };
+
+function value(node, k, v) { node.replaceChildren(document.createTextNode(fmt(v))); if (v != null && info(k)[1]) node.append(el("small", "", info(k)[1])); }
+
+// range picks the scale: percent and temperature get fixed ones, so small wobbles don't look dramatic
+function range(keys) {
+  const u = info(keys[0])[1];
+  if (u === "%") return [0, 100];
+  if (u === "°C") return [20, 100];
+  let m = 0; for (const k of keys) for (const p of hist[k] || []) if (p.v > m) m = p.v;
+  const s = 10 ** Math.floor(Math.log10(m || 1)); return [0, Math.ceil((m || 1) / s) * s];
+}
+function path(k, lo, hi, now, close) {
+  const pts = (hist[k] || []).filter(p => p.t > now - SPAN);
+  if (!pts.length) return "";
+  const xy = p => (1000 - (now - p.t) / SPAN * 1000).toFixed(1) + " " + (100 - Math.min(1, Math.max(0, (p.v - lo) / (hi - lo))) * 100).toFixed(2);
+  let d = "M" + pts.map(xy).join("L");
+  if (close) d += `L1000 100L${xy(pts[0]).split(" ")[0]} 100Z`;
+  return d;
+}
+
+const MAKE = {
+  stat(p, body) {
+    const [k, ...rest] = p.metrics, wrap = el("div", "stat"), left = el("div"), big = el("div", "big"), side = el("dl", "side");
+    left.append(big, el("div", "lbl", info(k)[0]));
+    const dds = rest.map(r => { const d = el("div"), dd = el("dd"); d.append(el("dt", "", info(r)[0]), dd); side.append(d); return dd; });
+    const sp = el("div", "spark"), s = svg("svg", { viewBox: "0 0 1000 100", preserveAspectRatio: "none", "aria-hidden": "true" });
+    const area = svg("path", { class: "area", fill: "var(--accent)" }), line = svg("path", { class: "line", stroke: "var(--accent)" });
+    s.append(svg("line", { class: "gridline", x1: 0, x2: 1000, y1: 100, y2: 100 }), area, line); sp.append(s); wrap.append(left, side, sp); body.append(wrap);
+    return st => {
+      const m = st.metrics; value(big, k, m[k]);
+      rest.forEach((r, i) => { dds[i].parentNode.hidden = m[r] == null; value(dds[i], r, m[r]); });
+      const [lo, hi] = range([k]); area.setAttribute("d", path(k, lo, hi, st.time, true)); line.setAttribute("d", path(k, lo, hi, st.time));
+    };
+  },
+  chart(p, body) {
+    const c = el("div", "chart"), y = el("div", "yaxis"), plot = el("div", "plot"), lg = el("div", "legend"), x = el("div", "xaxis");
+    const s = svg("svg", { viewBox: "0 0 1000 100", preserveAspectRatio: "none", role: "img", "aria-label": p.title + " over the last 10 minutes" });
+    for (const g of [0, 50, 100]) s.append(svg("line", { class: "gridline", x1: 0, x2: 1000, y1: g, y2: g }));
+    const ticks = [0, 50, 100].map(g => { const t = el("span"); t.style.top = g + "%"; y.append(t); return t; });
+    const rows = p.metrics.map((k, i) => {
+      const line = svg("path", { class: "line", stroke: COLORS[i] }); s.append(line);
+      const d = el("div"), key = el("span", "key"), sw = el("i"), b = el("b"); sw.style.background = COLORS[i];
+      key.append(sw, info(k)[0]); d.append(b, key); lg.append(d); return { k, line, b };
+    });
+    x.append(el("span", "", "10 min ago"), el("span", "", "now"));
+    const cross = el("div", "cross"); cross.hidden = true; plot.append(s, cross); c.append(y, plot, lg, x); body.append(c);
+    let now = 0;
+    plot.onpointermove = e => {
+      const r = plot.getBoundingClientRect(), f = (e.clientX - r.left) / r.width, t = now - (1 - f) * SPAN; let at = null;
+      const out = rows.map(({ k }) => {
+        const n = (hist[k] || []).reduce((a, q) => !a || Math.abs(q.t - t) < Math.abs(a.t - t) ? q : a, null);
+        if (n && Math.abs(n.t - t) < 20000) { at = n.t; return `${info(k)[0]}  ${fmt(n.v)} ${info(k)[1]}`; }
+      }).filter(Boolean);
+      const tip = $("#tip"); cross.hidden = tip.hidden = !at; if (!at) return;
+      cross.style.left = 100 * (1 - (now - at) / SPAN) + "%"; tip.textContent = [new Date(at).toLocaleTimeString(), ...out].join("\n");
+      tip.style.left = Math.min(e.clientX + 16, innerWidth - tip.offsetWidth - 8) + "px"; tip.style.top = Math.min(e.clientY + 16, innerHeight - tip.offsetHeight - 8) + "px";
+    };
+    plot.onpointerleave = () => { cross.hidden = $("#tip").hidden = true; };
+    return st => {
+      now = st.time; const [lo, hi] = range(p.metrics), u = info(p.metrics[0])[1];
+      [hi, (hi + lo) / 2, lo].forEach((v, i) => set(ticks[i], fmt(v) + (u === "%" ? "%" : u === "°C" ? "°" : "")));
+      for (const { k, line, b } of rows) { line.setAttribute("d", path(k, lo, hi, now)); value(b, k, st.metrics[k]); }
+    };
+  },
+  meters(p, body) {
+    const box = el("div", "meters"); body.append(box); let was = "";
+    return st => {
+      const m = st.metrics, ks = p.metrics.flatMap(k => k.endsWith("*") ? Object.keys(m).filter(x => x.startsWith(k.slice(0, -1))).sort() : m[k] == null ? [] : [k]);
+      if (ks.join() !== was || !box.firstChild) {
+        was = ks.join();
+        box.replaceChildren(...ks.map(k => { const d = el("div", "meter"), t = el("p"), b = el("div", "bar"); b.append(el("i")); t.append(el("span", "", info(k)[0]), el("span")); d.append(t, b); return d; }));
+        if (!ks.length) box.append(el("p", "empty", p.metrics.every(k => k.startsWith("server.")) ? helperText(st) : "No readings yet"));
+      }
+      ks.forEach((k, i) => {
+        const d = box.children[i], v = m[k], disk = k.startsWith("disk."), free = disk ? m["free." + k[5]] : null;
+        const lv = !disk ? "" : v >= 95 ? "full" : v >= 85 ? "high" : ""; // drives only: busy memory is normal
+        const cls = "meter " + lv; if (d.className !== cls) { d.className = cls; $(".warn", d)?.remove(); if (lv) d.querySelector("p").firstChild.after(warnMark(lv === "full" ? "Almost full" : "Filling up")); }
+        set(d.querySelector("p").lastChild, (free == null ? "" : size(free) + " free, ") + fmt(v) + " " + info(k)[1]); $("i", d).style.width = Math.min(100, v) + "%";
+      });
+    };
+  },
+  services(p, body) {
+    return listing(body, st => st.services, "Add services in Settings", s => [s.name, s.up, s.up ? s.ms + " ms" : s.info || "down"]);
+  },
+  containers(p, body) {
+    return listing(body, st => st.containers, helperText, c => [c.name, c.state === "running", c.status], c => confirmButton("Restart", "Restarting", c.name + " restarted", "/api/restart/" + encodeURIComponent(c.name)));
+  },
+  amp(p, body) {
+    return listing(body, st => st.servers, st => st.agent === "off" ? helperText(st) : st.agent !== "ok" && !st.agent.startsWith("Docker") ? st.agent : st.serverNote || "No servers in AMP yet",
+      s => [s.name, s.state === "up" ? true : s.state === "failed" ? false : s.state, s.status],
+      s => s.state === "busy" ? "" : s.state === "up" ? confirmButton("Restart", "Restarting", s.name + " is restarting", "/api/restart-server/" + encodeURIComponent(s.id), s.players)
+        : confirmButton("Start", "Starting", s.name + " is starting", "/api/restart-server/" + encodeURIComponent(s.id)));
+  },
+  // Small while idle. When a game starts, or a page is opened by hand, it covers the left side of the grid.
+  game(p, body) {
+    let open = null, auto = false, was = {}, shown = "";
+    const strip = [["gpu.temp", "GPU"], ["gpu.usage", ""], ["gpu.power", ""], ["cpu.usage", "CPU"], ["cpu.temp", ""], ["gpu.vram_pct", "Video memory"], ["ram.pct", "Memory"]];
+    const go = (name, a) => { open = name; auto = a; shown = ""; if (state) update(state); };
+    const update = st => {
+      const games = st.games || [];
+      for (const g of games) {
+        if (g.running && !was[g.name]) { open = g.name; auto = true; }
+        if (!g.running && was[g.name] && auto && open === g.name) open = games.find(x => x.running)?.name ?? null;
+        was[g.name] = g.running;
+      }
+      const g = games.find(x => x.name === open); if (!g) open = null;
+      const node = body.parentNode, key = JSON.stringify(g ? [g.name, g.url, g.ready, g.window] : games.map(x => [x.name, x.window]));
+      node?.classList.toggle("playing", !!g); document.body.classList.toggle("game-open", !!g);
+      if (key !== shown) {
+        shown = key;
+        if (!g) {
+          const box = el("div", "launch");
+          for (const x of games) { const b = el("button", "", "Open " + x.name); b.onclick = () => x.window ? popOut(x) : go(x.name, false); box.append(b); }
+          box.append(el("p", "hint", games.length ? "Game pages open by themselves when the game starts." : "Add games in Settings")); body.replaceChildren(box);
+        } else {
+          const bar = el("div", "strip"), close = el("button", "", "Close"); close.onclick = () => go(null, false);
+          bar.append(el("b", "", g.name), ...strip.map(([k]) => { const s = el("span"); s.dataset.k = k; return s; }), close); body.replaceChildren(bar);
+          if (g.ready && g.window) {
+            const w = el("div", "waiting"), b = el("button", "", "Open " + g.name + " in its own window"); b.onclick = () => popOut(g);
+            w.append(el("p", "", "This site can't be shown inside another page."), b); body.append(w);
+          } else if (g.ready) frame(body, { title: g.name }, g.url, "allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads");
+          else body.append(el("p", "empty waiting", `The ${g.name} page isn't answering at ${g.url}. Start its app and it will show up here.`));
+        }
+      }
+      if (g) strip.forEach(([k, label], i) => { const s = body.querySelectorAll(".strip span")[i], v = st.metrics[k]; s.hidden = v == null; set(s, (label ? label + "  " : "") + fmt(v) + " " + info(k)[1]); });
+    };
+    return update;
+  },
+  clock(p, body) { const t = el("div", "bigclock"); body.append(t); return () => set(t, time()); },
+  note(p, body) { body.append(el("p", "note", p.text)); return () => {}; },
+  web(p, body) { frame(body, p, p.url, "allow-scripts allow-same-origin allow-forms allow-popups"); return () => {}; },
+  custom(p, body) {
+    const f = frame(body, p, "/panel/" + p.id + "?" + Date.now(), "allow-scripts"); f.onload = () => state && f.contentWindow.postMessage(state, "*");
+    return st => f.contentWindow?.postMessage(st, "*");
+  },
+};
+const popOut = g => window.open(g.url, "cc_" + g.name.replace(/\W/g, ""), "popup,width=1600,height=1000");
+const size = gb => gb >= 1000 ? (gb / 1024).toFixed(1) + " TB" : fmt(gb) + " GB";
+function warnMark(t) {
+  const w = el("span", "warn"), s = svg("svg", { viewBox: "0 0 16 16", "aria-hidden": "true" });
+  s.append(svg("path", { d: "M8 2L15 14H1Z M8 6.5V10 M8 12v.2", fill: "none", stroke: "currentColor", "stroke-width": 1.6, "stroke-linejoin": "round", "stroke-linecap": "round" })); w.append(s, t); return w;
+}
+const helperText = st => st.agent === "off" ? "Run the server helper, then add its address and key in Settings" : st.agent === "ok" ? "No containers" : st.agent;
+function frame(body, p, src, sandbox) { const f = el("iframe"); f.title = p.title || p.id; f.setAttribute("sandbox", sandbox); f.referrerPolicy = "no-referrer"; f.src = src; body.append(f); return f; }
+// One click asks, the second does it.
+function confirmButton(label, busy, done, url, players) {
+  const b = el("button", "", label); let sure = 0; const reset = () => { sure = 0; b.textContent = label; b.className = ""; };
+  b.onclick = attempt(async () => {
+    if (!sure) { sure = 1; b.textContent = players ? `${label} with ${players} online?` : label + " now?"; b.className = "sure"; setTimeout(() => sure === 1 && reset(), 4000); return; }
+    if (sure === 2) return;
+    sure = 2; b.textContent = busy;
+    try { await post(url); toast(done); } finally { reset(); }
+  });
+  return b;
+}
+function mark(up) {
+  if (typeof up === "string") { // neither good nor bad: stopped, or on its way
+    const s = svg("svg", { viewBox: "0 0 16 16", class: "mark idle", role: "img", "aria-label": up === "busy" ? "Changing" : "Stopped" });
+    s.append(up === "busy" ? svg("circle", { cx: 8, cy: 8, r: 5, fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-dasharray": "4 3" }) : svg("path", { d: "M4 8h8", stroke: "currentColor", "stroke-width": 2.2, "stroke-linecap": "round" })); return s;
+  }
+  const s = svg("svg", { viewBox: "0 0 16 16", class: "mark" + (up ? "" : " down"), role: "img", "aria-label": up ? "Up" : "Down" });
+  s.append(svg("path", { d: up ? "M3 8.5l3.2 3.2L13 5" : "M4 4l8 8M12 4l-8 8", fill: "none", stroke: "currentColor", "stroke-width": 2.2, "stroke-linecap": "round", "stroke-linejoin": "round" })); return s;
+}
+function listing(body, get, empty, row, extra) {
+  let was = null;
+  return st => {
+    const items = get(st) || [], rows = items.map(row), key = JSON.stringify([rows.map(r => r.slice(0, 2)), extra ? items.map(x => x.players) : 0, items.length ? 0 : typeof empty === "string" ? empty : empty(st)]);
+    if (key !== was) {
+      was = key;
+      if (!items.length) { body.replaceChildren(el("p", "empty", typeof empty === "string" ? empty : empty(st))); return; }
+      const ul = el("ul");
+      items.forEach((it, i) => { const li = el("li"), n = el("span", "n", rows[i][0]); n.title = rows[i][0]; li.append(mark(rows[i][1]), n); if (extra) li.append(extra(it)); li.append(el("span", "s")); ul.append(li); });
+      body.replaceChildren(ul);
+    }
+    body.querySelectorAll(".s").forEach((n, i) => set(n, rows[i][2]));
+  };
+}
+
+function render() {
+  if (dragging) return;
+  document.documentElement.style.setProperty("--accent", layout.accent);
+  gameWidth();
+  const keep = new Set();
+  for (const p of layout.panels) {
+    keep.add(p.id);
+    // a custom panel's source isn't in the layout, so any layout event reloads it
+    const key = JSON.stringify([p.type, p.title, p.metrics, p.text, p.url, p.type === "custom" && layout.rev]);
+    let l = live.get(p.id);
+    if (!l || l.key !== key) {
+      const node = el("section", "panel"), body = el("div", "body"), tools = el("div", "tools"), rm = el("button", "", "Remove");
+      if (p.title) node.append(el("h2", "", p.title));
+      rm.onclick = attempt(() => post("/api/remove/" + p.id)); tools.append(rm, el("i")); node.append(body, tools); node.dataset.id = p.id;
+      l?.node.remove(); l = { key, node, update: MAKE[p.type](p, body) }; live.set(p.id, l); $("#grid").append(node);
+    }
+    put(l.node, p);
+    if (state) l.update(state);
+  }
+  for (const [id, l] of live) if (!keep.has(id)) { l.node.remove(); live.delete(id); }
+}
+// A game page covers the left 14 columns, then stretches right until it meets a panel.
+function gameWidth() {
+  const next = layout.panels.filter(p => p.type !== "game" && p.row <= 12 && p.col > 14).map(p => p.col);
+  document.documentElement.style.setProperty("--game-w", Math.min(25, ...next) - 1);
+}
+const put = (n, p) => { n.style.gridArea = `${p.row} / ${p.col} / span ${p.h} / span ${p.w}`; };
+
+// ---- arrange ----
+const hit = (a, b) => a.col < b.col + b.w && b.col < a.col + a.w && a.row < b.row + b.h && b.row < a.row + a.h;
+$("#grid").addEventListener("pointerdown", e => {
+  const node = e.target.closest(".panel"); if (!arranging || !node || e.target.closest("button")) return;
+  e.preventDefault(); const p = layout.panels.find(q => q.id === node.dataset.id), g = $("#grid"), gap = 10;
+  const cw = (g.clientWidth - 40 + gap) / 24, rh = (g.clientHeight - 30 + gap) / 12, resize = e.target.tagName === "I", start = { ...p }, x0 = e.clientX, y0 = e.clientY; let next = { ...p }, clash = false;
+  dragging = true; node.setPointerCapture(e.pointerId); node.classList.add("moving");
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const move = ev => {
+    const dx = Math.round((ev.clientX - x0) / cw), dy = Math.round((ev.clientY - y0) / rh); next = { ...start };
+    if (resize) { next.w = clamp(start.w + dx, 2, 25 - start.col); next.h = clamp(start.h + dy, 2, 12); } else { next.col = clamp(start.col + dx, 1, 25 - start.w); next.row = clamp(start.row + dy, 1, 60); }
+    clash = layout.panels.some(q => q.id !== p.id && hit(next, q)); node.classList.toggle("clash", clash); put(node, next);
+  };
+  const end = attempt(async ev => {
+    node.removeEventListener("pointermove", move); node.removeEventListener("pointerup", end); node.removeEventListener("pointercancel", end);
+    node.classList.remove("moving", "clash"); dragging = false; let change = [next];
+    if (ev.type === "pointercancel") change = [];
+    else if (clash) { // dropped on one panel of the same size: trade places
+      const on = layout.panels.filter(q => q.id !== p.id && hit(next, q)), o = on[0];
+      const mid = q => [q.col + q.w / 2, q.row + q.h / 2], near = layout.panels.filter(q => q.id !== p.id && q.w === p.w && q.h === p.h).sort((a, b) => Math.hypot(mid(a)[0] - mid(next)[0], mid(a)[1] - mid(next)[1]) - Math.hypot(mid(b)[0] - mid(next)[0], mid(b)[1] - mid(next)[1]))[0];
+      if (!resize && near && on.includes(near)) change = [{ ...p, col: near.col, row: near.row }, { ...near, col: start.col, row: start.row }];
+      else { change = []; toast(`No room there: it overlaps ${o.title || o.id}`); }
+    }
+    try { if (change.length) await post("/api/layout", change.map(({ id, col, row, w, h }) => ({ id, col, row, w, h }))); } finally { render(); }
+  });
+  node.addEventListener("pointermove", move); node.addEventListener("pointerup", end); node.addEventListener("pointercancel", end);
+});
+$("#arrange").onclick = e => { arranging = !arranging; document.body.classList.toggle("arranging", arranging); e.target.setAttribute("aria-pressed", arranging); e.target.textContent = arranging ? "Done" : "Arrange"; };
+$("#undo").onclick = attempt(() => post("/api/undo"));
+$("#full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+document.addEventListener("fullscreenchange", () => { $("#full").textContent = document.fullscreenElement ? "Exit full screen" : "Full screen"; });
+
+// ---- now playing ----
+function media(n) {
+  $("#media").hidden = !n; if (!n) return;
+  set($("#song"), n.title); set($("#by"), [n.artist, n.app].filter(Boolean).join(" on "));
+  const art = $("#art"); if (art.dataset.id !== (n.art || "")) { art.dataset.id = n.art || ""; if (n.art) art.src = "/api/art/" + n.art; }
+  art.hidden = !n.art; $("#prev").disabled = !n.prev; $("#next").disabled = !n.next;
+  $("#toggle").setAttribute("aria-label", n.playing ? "Pause" : "Play"); $("#toggle path").setAttribute("d", n.playing ? "M4 3h3v10H4zM9 3h3v10H9z" : "M4 2.5v11L13 8z");
+}
+for (const c of ["prev", "toggle", "next"]) $("#" + c).onclick = attempt(() => post("/api/media/" + c));
+
+// ---- updates ----
+let updating = false;
+function offerUpdate(u) { const b = $("#update"); if (updating) return; b.hidden = !u; if (u) set(b, "Update to " + u.version); }
+$("#update").onclick = attempt(async () => {
+  const b = $("#update"), both = state.update; updating = b.disabled = true; set(b, "Updating");
+  try { await post("/api/update"); toast(both.app ? "Updated. Command Center is reopening." : "Server helper updated"); } finally { updating = b.disabled = false; offerUpdate(state.update); }
+});
+
+// ---- settings ----
+const form = $("#form"), F = form.elements;
+$("#open-settings").onclick = attempt(async () => {
+  const s = await (await fetch("/api/settings")).json();
+  for (const k of ["gameMode", "lhmUrl", "agentUrl"]) F[k].value = s[k];
+  for (const k of ["startup", "keepOffGPU", "keepOffVCache"]) F[k].checked = s[k];
+  F.games.value = (s.games || []).map(x => `${x.name} | ${x.exes.join(", ")} | ${x.url}`).join("\n"); F.agentToken.value = ""; F.agentToken.placeholder = s.hasToken ? "Saved. Leave empty to keep it" : "";
+  F.services.value = (s.services || []).map(x => `${x.name} | ${x.url}`).join("\n"); $("#form-error").textContent = ""; $("#settings").showModal();
+});
+$("#save").onclick = async () => {
+  const s = { services: F.services.value.split("\n").filter(l => l.trim()).map(l => { const i = l.indexOf("|"); return { name: l.slice(0, i < 0 ? l.length : i).trim(), url: i < 0 ? "" : l.slice(i + 1).trim() }; }) };
+  s.games = F.games.value.split("\n").filter(l => l.trim()).map(l => { const [name = "", exes = "", ...u] = l.split("|"); return { name: name.trim(), exes: exes.split(",").map(x => x.trim()).filter(Boolean), url: u.join("|").trim() }; });
+  for (const k of ["gameMode", "lhmUrl", "agentUrl", "agentToken"]) s[k] = F[k].value.trim();
+  for (const k of ["startup", "keepOffGPU", "keepOffVCache"]) s[k] = F[k].checked;
+  try { await post("/api/settings", s); $("#settings").close(); toast("Settings saved"); } catch (e) { $("#form-error").textContent = e.message; }
+};
+form.onsubmit = e => { if (e.submitter?.value !== "cancel") { e.preventDefault(); $("#save").click(); } };
+$("#connect").onclick = async () => { const n = $("#form-error"); try { await post("/api/connect-claude"); n.textContent = ""; $("#settings").close(); toast("Connected. Quit and reopen the Claude app to finish."); } catch (e) { n.textContent = e.message; } };
+$("#quit").onclick = attempt(async () => { await post("/api/quit"); window.close(); });
+
+// ---- live data ----
+const time = () => new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+function tickClock() { set($("#clock"), time()); set($("#date"), new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })); }
+tickClock(); setInterval(tickClock, 1000);
+const es = new EventSource("/api/events");
+es.addEventListener("history", e => { for (const k in hist) delete hist[k]; Object.assign(hist, JSON.parse(e.data)); });
+es.addEventListener("media", e => media(JSON.parse(e.data)));
+let rev = 0;
+es.addEventListener("layout", e => { layout = JSON.parse(e.data); layout.rev = ++rev; render(); });
+es.addEventListener("state", e => {
+  const st = JSON.parse(e.data), fresh = !state || st.time > state.time; state = st;
+  if (fresh) for (const k in st.metrics) { const h = hist[k] ??= []; if (!h.length || h[h.length - 1].t < st.time) h.push({ t: st.time, v: st.metrics[k] }); if (h.length > 300) h.shift(); }
+  if (fresh) { media(st.media); offerUpdate(st.update); }
+  set($("#mode"), st.gaming ? "Game mode: updating every " + st.interval + " s" : "");
+  if (!document.hidden && !dragging) for (const l of live.values()) l.update(st);
+});
+es.onerror = () => set($("#mode"), "Not connected. Reopen Command Center if this stays.");
+document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });

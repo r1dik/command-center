@@ -1,0 +1,45 @@
+name: Build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      GOTOOLCHAIN: local
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # Only tools already on GitHub's machine are used, no third-party actions.
+      - name: Get the code
+        run: |
+          gh repo clone $env:GITHUB_REPOSITORY . -- --quiet
+          git checkout --quiet $env:GITHUB_SHA
+          go version
+      - name: Test
+        run: |
+          $p = Start-Process powershell -ArgumentList "-NoProfile","-ExecutionPolicy","Bypass","-File","testdata\player.ps1" -PassThru -RedirectStandardOutput out.txt -RedirectStandardError err.txt
+          Start-Sleep 8
+          Get-Content out.txt, err.txt
+          $env:MEDIA_TEST = "1"
+          go test -v .
+          $code = $LASTEXITCODE
+          Stop-Process $p -ErrorAction SilentlyContinue
+          exit $code
+      - name: Build
+        run: |
+          $env:CGO_ENABLED = "0"
+          $r = "-X main.repo=$env:GITHUB_REPOSITORY"
+          go build -trimpath -ldflags "-s -w -H=windowsgui $r" -o CommandCenter.exe .
+          go build -trimpath -ldflags "-s -w $r" -o ServerHelper.exe .
+          $v = (& .\ServerHelper.exe version).Trim()
+          "version $v"
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and "v$v" -ne $env:GITHUB_REF_NAME) { throw "tag and version differ" }
+      - name: Release
+        if: github.ref_type == 'tag'
+        run: gh release create $env:GITHUB_REF_NAME CommandCenter.exe ServerHelper.exe --repo $env:GITHUB_REPOSITORY --title $env:GITHUB_REF_NAME --notes "See the README for how to install. If you already have it, press the update button."

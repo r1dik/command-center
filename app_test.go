@@ -1,0 +1,452 @@
+package main
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+func testApp(t *testing.T) (*App, *httptest.Server) {
+	t.Setenv("COMMAND_CENTER_DIR", t.TempDir())
+	cfg, err := loadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp(cfg, true)
+	s := httptest.NewUnstartedServer(nil)
+	port, _ := strconv.Atoi(s.Listener.Addr().String()[len("127.0.0.1:"):])
+	cfg.Port = port
+	writeJSON(configPath(), cfg)
+	s.Config.Handler = a.handler(port)
+	s.Start()
+	t.Cleanup(s.Close)
+	a.tick(map[string]float64{"cpu.usage": 12.34}, "", false, 2*time.Second)
+	return a, s
+}
+
+func do(t *testing.T, method, url, body string, h map[string]string) (int, string) {
+	t.Helper()
+	r, _ := http.NewRequest(method, url, strings.NewReader(body))
+	for k, v := range h {
+		if k == "Host" {
+			r.Host = v
+		} else {
+			r.Header.Set(k, v)
+		}
+	}
+	res, err := http.DefaultTransport.RoundTrip(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(b)
+}
+
+func TestAccess(t *testing.T) {
+	a, s := testApp(t)
+	ck := cookieName + "=" + a.cfg.UIToken
+	bear := "Bearer " + a.cfg.MCPToken
+	ping := `{"jsonrpc":"2.0","id":1,"method":"ping"}`
+	for _, c := range []struct {
+		name, method, path, body string
+		h                        map[string]string
+		want                     int
+	}{
+		{"page without session", "GET", "/", "", nil, 401},
+		{"page with session", "GET", "/", "", map[string]string{"Cookie": ck}, 200},
+		{"other host name", "GET", "/", "", map[string]string{"Cookie": ck, "Host": "evil.example"}, 403},
+		{"wrong login", "GET", "/login?k=nope", "", nil, 401},
+		{"login", "GET", "/login?k=" + a.cfg.UIToken, "", nil, 303},
+		{"post without origin", "POST", "/api/undo", "", map[string]string{"Cookie": ck}, 403},
+		{"post from sandboxed panel", "POST", "/api/undo", "", map[string]string{"Cookie": ck, "Origin": "null"}, 403},
+		{"post from other site", "POST", "/api/quit", "", map[string]string{"Cookie": ck, "Origin": "https://evil.example"}, 403},
+		{"mcp without key", "POST", "/mcp", ping, nil, 401},
+		{"mcp with ui key", "POST", "/mcp", ping, map[string]string{"Authorization": "Bearer " + a.cfg.UIToken}, 401},
+		{"mcp from a web page", "POST", "/mcp", ping, map[string]string{"Authorization": bear, "Origin": s.URL}, 401},
+		{"mcp", "POST", "/mcp", ping, map[string]string{"Authorization": bear}, 200},
+		{"mcp get", "GET", "/mcp", "", map[string]string{"Authorization": bear}, 405},
+	} {
+		if got, b := do(t, c.method, s.URL+c.path, c.body, c.h); got != c.want {
+			t.Errorf("%s: got %d want %d (%s)", c.name, got, c.want, b)
+		}
+	}
+	_, b := do(t, "GET", s.URL+"/api/settings", "", map[string]string{"Cookie": ck})
+	if strings.Contains(b, a.cfg.MCPToken) || strings.Contains(b, a.cfg.UIToken) {
+		t.Error("settings leak a key")
+	}
+}
+
+func TestTools(t *testing.T) {
+	a, _ := testApp(t)
+	call := func(name, args string, ok bool) string {
+		t.Helper()
+		s, err := a.callTool(name, json.RawMessage(args))
+		if (err == nil) != ok {
+			t.Fatalf("%s %s: %v", name, args, err)
+		}
+		return s
+	}
+	n := len(a.cfg.Panels)
+	call("set_panel", `{"id":"hello","type":"note","title":"Hi","text":"x"}`, true)
+	if p := a.cfg.Panels[n]; p.Row != 13 || p.Col != 1 {
+		t.Errorf("placed at %d,%d", p.Col, p.Row)
+	}
+	call("set_panel", `{"id":"hello","title":"Renamed"}`, true)
+	if p := a.cfg.Panels[n]; p.Title != "Renamed" || p.Text != "x" || p.Row != 13 {
+		t.Errorf("partial update lost data: %+v", p)
+	}
+	call("set_panel", `{"id":"hello","col":1,"row":1}`, false)
+	call("set_panel", `{"id":"hello","col":22}`, false)
+	call("set_panel", `{"id":"Bad Id","type":"clock"}`, false)
+	call("set_panel", `{"id":"w","type":"web","url":"javascript:alert(1)"}`, false)
+	call("set_panel", `{"id":"w","type":"web","url":"http://127.0.0.1:8770/"}`, false)
+	call("set_panel", `{"id":"w","type":"clock","surprise":1}`, false)
+	call("remove_panel", `{"id":"gpu"}`, true)
+	call("undo", `{}`, true)
+	if indexPanel(a.cfg.Panels, "gpu") < 0 {
+		t.Error("undo didn't restore the panel")
+	}
+	call("set_service", `{"name":"X","url":"tcp://my-server:25565"}`, true)
+	call("set_service", `{"name":"X","url":"file:///c:/"}`, false)
+	call("get_history", `{"metric":"cpu.usage"}`, true)
+	call("get_history", `{"metric":"nope"}`, false)
+	if s := call("get_status", ``, true); strings.Contains(s, a.cfg.MCPToken) {
+		t.Error("status leaks a key")
+	}
+	again, err := loadConfig()
+	if err != nil || len(again.Panels) != n+1 || len(again.Services) != 1 {
+		t.Errorf("not saved: %v", err)
+	}
+}
+
+func TestBridge(t *testing.T) {
+	_, s := testApp(t)
+	in := `{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":1,"method":"tools/list"}
+{"jsonrpc":"2.0","id":"two","method":"tools/call","params":{"name":"get_status"}}
+`
+	var out bytes.Buffer
+	if err := runBridge(strings.NewReader(in), &out); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 3 || !strings.Contains(lines[0], `"2025-03-26"`) || !strings.Contains(lines[2], `"id":"two"`) || !strings.Contains(lines[2], "12.3") {
+		t.Fatalf("got %q", lines)
+	}
+	s.Close()
+	out.Reset()
+	runBridge(strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_status"}}`), &out)
+	if !strings.Contains(out.String(), "isn't running") {
+		t.Error(out.String())
+	}
+}
+
+func TestConnectClaude(t *testing.T) {
+	d := t.TempDir()
+	p := filepath.Join(d, "claude_desktop_config.json")
+	os.WriteFile(p, []byte(`{"theme":"dark","mcpServers":{"mine":{"command":"a","env":{"K":"v"}}}}`), 0o600)
+	if n, err := connectClaude([]string{d, d + "/missing"}, `C:\cc.exe`); n != 1 || err != nil {
+		t.Fatal(n, err)
+	}
+	b, _ := os.ReadFile(p)
+	for _, w := range []string{`"theme"`, `"mine"`, `"K"`, `"command-center"`, `C:\\cc.exe`} {
+		if !strings.Contains(string(b), w) {
+			t.Errorf("missing %s in %s", w, b)
+		}
+	}
+	os.WriteFile(p, []byte(`{broken`), 0o600)
+	if _, err := connectClaude([]string{d}, "x"); err == nil {
+		t.Error("overwrote a broken file")
+	}
+}
+
+func TestHelper(t *testing.T) {
+	d := t.TempDir()
+	os.WriteFile(d+"/docker", []byte("#!/bin/sh\nif [ \"$1\" = ps ]; then echo '{\"Names\":\"tracker\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"Image\":\"t\"}'; else echo \"$@\" >> "+d+"/log; fi\n"), 0o755)
+	t.Setenv("PATH", d+":"+os.Getenv("PATH"))
+	s := httptest.NewServer(agentHandler("key", newSource(), newAMP("http://127.0.0.1:1")))
+	defer s.Close()
+	k := map[string]string{"Authorization": "Bearer key"}
+	if c, _ := do(t, "GET", s.URL+"/report", "", nil); c != 401 {
+		t.Error("no key accepted", c)
+	}
+	if c, b := do(t, "GET", s.URL+"/report", "", k); c != 200 || !strings.Contains(b, "tracker") {
+		t.Error(c, b)
+	}
+	if c, _ := do(t, "POST", s.URL+"/restart/other", "", k); c != 404 {
+		t.Error("restarted an unknown container", c)
+	}
+	if c, b := do(t, "POST", s.URL+"/restart/tracker", "", k); c != 200 {
+		t.Error(c, b)
+	}
+	if b, _ := os.ReadFile(d + "/log"); strings.TrimSpace(string(b)) != "restart -- tracker" {
+		t.Errorf("ran %q", b)
+	}
+	for ip, want := range map[string]bool{"192.168.1.4:1": true, "100.100.1.1:1": true, "8.8.8.8:1": false, "[::1]:1": true} {
+		if privateClient(ip) != want {
+			t.Error(ip)
+		}
+	}
+}
+
+func TestLHM(t *testing.T) {
+	var n lhmNode
+	json.Unmarshal([]byte(`{"Text":"Sensor","Children":[{"Text":"CPU","Children":[{"Text":"Core (Tctl/Tdie)","Value":"61,5 °C"},{"Text":"CCD1 (Tdie)","Value":"50.0 °C"}]},{"Text":"Fan #1","Value":"1024 RPM"},{"Text":"Fan #2","Value":"0 RPM"}]}`), &n)
+	m := parseLHM(n)
+	if m["cpu.temp"] != 61.5 || m["fan.fan_1"] != 1024 || len(m) != 2 {
+		t.Error(m)
+	}
+}
+
+func TestUpgrade(t *testing.T) {
+	t.Setenv("COMMAND_CENTER_DIR", t.TempDir())
+	os.MkdirAll(dataDir(), 0o700)
+	os.WriteFile(configPath(), []byte(`{"port":8770,"uiToken":"u","mcpToken":"m","agentToken":"keep","services":[{"name":"A","url":"http://a:1"}],"panels":[
+	{"id":"gpu","type":"stat","col":1,"row":1,"w":6,"h":6,"metrics":["gpu.temp"]},{"id":"cpu","type":"stat","col":7,"row":1,"w":4,"h":6,"metrics":["cpu.usage"]},
+	{"id":"memory","type":"meters","col":15,"row":1,"w":5,"h":8,"metrics":["disk.*"]},{"id":"services","type":"services","col":20,"row":1,"w":5,"h":4},
+	{"id":"load","type":"chart","col":1,"row":7,"w":9,"h":6,"metrics":["gpu.usage"]},{"id":"server","type":"meters","col":15,"row":9,"w":5,"h":4,"metrics":["oldbox.cpu"]},
+	{"id":"containers","type":"containers","col":20,"row":5,"w":5,"h":8},{"id":"gpu-power","type":"chart","col":11,"row":1,"w":4,"h":6,"metrics":["gpu.power"]}]}`), 0o600)
+	c, err := loadConfig()
+	if err != nil || c.UIToken != "u" || c.AgentToken != "keep" || len(c.Services) != 1 || len(c.Games) != 0 || c.Ver != configVer || len(c.Panels) != 10 {
+		t.Fatalf("%v %+v", err, c)
+	}
+	for id, want := range map[string][2]int{"games": {10, 7}, "server": {15, 9}, "amp": {10, 10}} {
+		p := c.Panels[indexPanel(c.Panels, id)]
+		if p.Col != want[0] || p.Row != want[1] {
+			t.Errorf("%s at %d,%d", id, p.Col, p.Row)
+		}
+	}
+	for i := range c.Panels {
+		for j := range c.Panels[:i] {
+			if overlaps(c.Panels[i], c.Panels[j]) {
+				t.Error("overlap", c.Panels[i].ID, c.Panels[j].ID)
+			}
+		}
+	}
+	if again, _ := loadConfig(); len(again.Panels) != 10 {
+		t.Error("upgraded twice")
+	}
+	if m := c.Panels[indexPanel(c.Panels, "server")].Metrics[0]; m != "server.cpu" {
+		t.Error("metric not renamed:", m)
+	}
+	if len(c.Panels[3].Metrics) != 0 {
+		t.Error("defaults leaked into a saved panel")
+	}
+}
+
+func TestAMP(t *testing.T) {
+	logins, valid := 0, "s1"
+	var did []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var q map[string]any
+		json.NewDecoder(r.Body).Decode(&q)
+		switch {
+		case strings.HasSuffix(r.URL.Path, "Core/Login"):
+			logins++
+			if q["password"] != "right" {
+				w.Write([]byte(`{"success":false,"resultReason":"Invalid"}`))
+				return
+			}
+			w.Write([]byte(`{"success":true,"sessionID":"` + valid + `"}`))
+		case q["SESSIONID"] != valid:
+			w.Write([]byte(`{"Title":"Unauthorized Access","Message":"no"}`))
+		case r.URL.Path == "/API/ADSModule/GetInstances":
+			w.Write([]byte(`[{"AvailableInstances":[{"InstanceID":"a","FriendlyName":"ADS01","Module":"ADS","Running":true},
+			{"InstanceID":"b","InstanceName":"Surv01","FriendlyName":"Survival","Module":"Minecraft","Running":true,"AppState":20,"Metrics":{"Active Users":{"RawValue":3,"MaxValue":20,"Percent":15,"Units":""}}},
+			{"InstanceID":"c","InstanceName":"Crea01","FriendlyName":"Creative","Module":"Minecraft","Running":false,"AppState":-1}]}]`))
+		default:
+			did = append(did, r.URL.Path)
+			w.Write([]byte(`{"Status":true}`))
+		}
+	}))
+	defer srv.Close()
+	ctx := t.Context()
+	c := newAMP(srv.URL + "/")
+	if _, err := c.servers(ctx); err != errAMPNone {
+		t.Error(err)
+	}
+	c.setLogin("me", "wrong")
+	c.servers(ctx)
+	if _, err := c.servers(ctx); err != errAMPLogin || logins != 1 {
+		t.Error("kept retrying a bad login", err, logins)
+	}
+	c.setLogin("me", "right")
+	s, err := c.servers(ctx)
+	if err != nil || len(s) != 2 || s[0].Status != "3 of 20 players" || s[0].State != "up" || s[1].State != "down" {
+		t.Fatal(s, err)
+	}
+	valid = "s2" // the session ran out
+	if _, err := c.servers(ctx); err != nil {
+		t.Error("didn't log in again:", err)
+	}
+	if c.restart(ctx, "b") != nil || c.restart(ctx, "c") != nil || c.restart(ctx, "zzz") == nil {
+		t.Error("restart")
+	}
+	if strings.Join(did, " ") != "/API/ADSModule/Servers/b/API/Core/Restart /API/ADSModule/StartInstance" {
+		t.Error(did)
+	}
+}
+
+func TestAMPSetup(t *testing.T) {
+	var made, set map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var q map[string]any
+		json.NewDecoder(r.Body).Decode(&q)
+		switch p := r.URL.Path; {
+		case strings.HasSuffix(p, "Core/Login"):
+			w.Write([]byte(`{"success":true,"sessionID":"s"}`))
+		case strings.HasSuffix(p, "GetInstances"):
+			w.Write([]byte(`[{"InstanceId":"tgt","CanCreate":true,"AvailableInstances":[{"InstanceID":"b","FriendlyName":"Old","Module":"Minecraft","Running":true,"AppState":20}]}]`))
+		case strings.HasSuffix(p, "GetSupportedAppSummaries"):
+			w.Write([]byte(`[{"Id":"mc","FriendlyName":"Minecraft Java Edition"},{"Id":"vh","FriendlyName":"Valheim"}]`))
+		case strings.HasSuffix(p, "GetSettingsSpec"):
+			w.Write([]byte(`{"Minecraft":[{"Node":"MinecraftModule.Minecraft.ServerType","Name":"Server Type","CurrentValue":"10","EnumValues":{"10":"Vanilla"}},{"Node":"Core.Login.UseAuthServer","Name":"Login"},{"Node":"MinecraftModule.Minecraft.EULA","Name":"EULA"}]}`))
+		case strings.HasSuffix(p, "CreateInstanceFromSpec"):
+			made = q
+			w.Write([]byte(`{"Status":true}`))
+		case strings.HasSuffix(p, "SetConfig"):
+			set = q
+			w.Write([]byte(`{"Status":true}`))
+		}
+	}))
+	defer srv.Close()
+	amp := newAMP(srv.URL)
+	amp.setLogin("me", "right")
+	helper := httptest.NewServer(agentHandler("key", newSource(), amp))
+	defer helper.Close()
+	a, _ := testApp(t)
+	a.changeConfig(func(c *Config) error { c.AgentURL, c.AgentToken = helper.URL, "key"; return nil })
+	call := func(n, args string, ok bool) string {
+		t.Helper()
+		s, err := a.callTool(n, json.RawMessage(args))
+		if (err == nil) != ok {
+			t.Errorf("%s %s: %q %v", n, args, s, err)
+		}
+		return s
+	}
+	if s := call("list_server_types", `{"find":"minecraft"}`, true); !strings.Contains(s, "mc") || strings.Contains(s, "Valheim") {
+		t.Error(s)
+	}
+	call("create_server", `{"type":"mc","name":"Survival"}`, true)
+	if made["SpecId"] != "mc" || made["TargetADSInstance"] != "tgt" || made["FriendlyName"] != "Survival" {
+		t.Error(made)
+	}
+	call("create_server", `{"type":"nope","name":"x"}`, false)
+	call("create_server", `{"type":"mc","name":"old"}`, false)
+	if s := call("get_server_settings", `{"id":"b"}`, true); !strings.Contains(s, "ServerType") || strings.Contains(s, "Core.Login") || strings.Contains(s, "EULA") {
+		t.Error(s)
+	}
+	call("set_server_setting", `{"id":"b","node":"MinecraftModule.Minecraft.ServerType","value":"10"}`, true)
+	if set["value"] != "10" {
+		t.Error(set)
+	}
+	call("set_server_setting", `{"id":"b","node":"MinecraftModule.Minecraft.EULA","value":"true"}`, false)
+	call("set_server_setting", `{"id":"b","node":"MinecraftModule.Java.CustomOpts","value":"x"}`, false)
+	call("set_server_setting", `{"id":"b","node":"Core.Security.X","value":"x"}`, false)
+	call("start_server", `{"id":"b"}`, false) // already running
+	call("start_server", `{}`, false)
+}
+
+func TestFrameHeaders(t *testing.T) {
+	for _, c := range []struct {
+		k, v string
+		want bool
+	}{{"X-Frame-Options", "SAMEORIGIN", true}, {"Content-Security-Policy", "default-src 'self'; frame-ancestors 'self'", true}, {"Content-Security-Policy", "frame-ancestors *", false}, {"Server", "x", false}} {
+		if h := (http.Header{c.k: {c.v}}); headerRefusesFrame(h) != c.want {
+			t.Error(c)
+		}
+	}
+}
+
+func TestNewer(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{{"0.3.1", "0.3.0", true}, {"0.10.0", "0.9.9", true}, {"0.3.0", "0.3.0", false}, {"0.2.9", "0.3.0", false}, {"", "0.3.0", false}, {"1.0", "0.3.0", false}, {"9.9.9-x", "0.3.0", false}} {
+		if newer(c.a, c.b) != c.want {
+			t.Error(c)
+		}
+	}
+}
+
+func TestFetch(t *testing.T) {
+	repo = "someone/something"
+	defer func() { repo = "" }()
+	body, digest := "new program", "sha256:"
+	sum := sha256.Sum256([]byte(body))
+	digest += hex.EncodeToString(sum[:])
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/file" {
+			w.Write([]byte(body))
+			return
+		}
+		if r.URL.Path != "/repos/someone/something/releases/latest" {
+			t.Error(r.URL.Path)
+		}
+		json.NewEncoder(w).Encode(release{"v1.2.3", []asset{{appAsset, srv.URL + "/file", digest}}})
+	}))
+	defer srv.Close()
+	u := &updater{srv.URL, srv.Client()}
+	rel, err := u.latest(t.Context())
+	if err != nil || rel.version() != "1.2.3" {
+		t.Fatal(rel, err)
+	}
+	d := t.TempDir()
+	exe, fresh := filepath.Join(d, "a.exe"), filepath.Join(d, "a.new.exe")
+	os.WriteFile(exe, []byte("old program"), 0o755)
+	if err := u.fetch(t.Context(), rel, appAsset, fresh); err != nil {
+		t.Fatal(err)
+	}
+	if err := swap(exe, fresh); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(exe); string(b) != body {
+		t.Error("not replaced")
+	}
+	body = "tampered"
+	if u.fetch(t.Context(), rel, appAsset, fresh) == nil {
+		t.Error("accepted a changed file")
+	}
+	if _, err := os.Stat(fresh); err == nil {
+		t.Error("kept a bad download")
+	}
+	rel.Assets[0].Digest = ""
+	if u.fetch(t.Context(), rel, appAsset, fresh) == nil {
+		t.Error("accepted a file without a fingerprint")
+	}
+	rel.Assets[0].Digest = digest
+	if (&updater{"https://api.github.com", srv.Client()}).fetch(t.Context(), rel, appAsset, fresh) == nil {
+		t.Error("accepted a download from another site")
+	}
+}
+
+func TestMediaPick(t *testing.T) {
+	p := mediaPick{}
+	sp := func(play bool) mediaSeen { return mediaSeen{App: "Spotify.exe", Playing: play, Paused: !play} }
+	yt := func(play bool) mediaSeen { return mediaSeen{App: "MSEdge", Playing: play, Paused: !play} }
+	for i, c := range []struct {
+		s, y bool
+		want int
+	}{{true, false, 0}, {true, true, 1}, {true, false, 0}, {false, false, 0}, {false, true, 1}, {false, false, 1}, {true, true, -2}} {
+		got := p.choose([]mediaSeen{sp(c.s), yt(c.y)})
+		if c.want != -2 && got != c.want {
+			t.Errorf("step %d: got %d want %d", i, got, c.want)
+		}
+	}
+	if p.choose(nil) != -1 {
+		t.Error("made something up")
+	}
+}

@@ -1,0 +1,32 @@
+//go:build !windows
+
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os/exec"
+)
+
+// Only used for development and tests off Windows.
+type source struct{}
+
+func newSource() *source                         { return &source{} }
+func (*source) read(m map[string]float64) string { m["cpu.usage"], m["ram.pct"] = 10, 40; return "" }
+func fullscreenApp() bool                        { return false }
+func beQuiet(bool)                               {}
+func openWindow(string, bool) error              { return errors.New("windows only") }
+func alert(msg string)                           { fmt.Println(msg) }
+func hideWindow(*exec.Cmd)                       {}
+func startsWithWindows() bool                    { return false }
+func setStartWithWindows(bool) error             { return errors.New("windows only") }
+
+func processNames() []string { return nil }
+
+func protect([]byte) ([]byte, error)   { return nil, errors.New("windows only") }
+func unprotect([]byte) ([]byte, error) { return nil, errors.New("windows only") }
+func hideTyping() func()               { return func() {} }
+
+func closeWindow()   {}
+func restartHelper() {}
+func mediaLoop(*App) {}

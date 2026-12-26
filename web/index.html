@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Command Center</title>
+<meta name="viewport" content="width=device-width">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <time id="clock"></time>
+  <span id="date"></span>
+  <span id="mode" role="status"></span>
+  <div id="media" hidden>
+    <img id="art" alt="" hidden>
+    <div class="what"><b id="song"></b><span id="by"></span></div>
+    <button id="prev" aria-label="Previous"><svg viewBox="0 0 16 16"><path d="M13 3v10L6 8zM3 3h2v10H3z"/></svg></button>
+    <button id="toggle" aria-label="Pause"><svg viewBox="0 0 16 16"><path/></svg></button>
+    <button id="next" aria-label="Next"><svg viewBox="0 0 16 16"><path d="M3 3v10l7-5zM11 3h2v10h-2z"/></svg></button>
+  </div>
+  <nav>
+    <button id="update" class="primary" hidden></button>
+    <button id="undo">Undo</button>
+    <button id="arrange" aria-pressed="false">Arrange</button>
+    <button id="full">Full screen</button>
+    <button id="open-settings">Settings</button>
+  </nav>
+</header>
+<main id="grid"></main>
+<div id="toast" role="status" hidden></div>
+<div id="tip" hidden></div>
+<dialog id="settings">
+  <form method="dialog" id="form">
+    <h2>Settings</h2>
+    <div class="cols">
+      <section>
+        <label>Game mode
+          <select name="gameMode"><option value="auto">Automatic, when something is full screen</option><option value="on">Always on</option><option value="off">Off</option></select>
+        </label>
+        <label class="check"><input type="checkbox" name="startup"> Start with Windows</label>
+        <label class="check"><input type="checkbox" name="keepOffGPU"> Draw without the graphics card</label>
+        <label class="check"><input type="checkbox" name="keepOffVCache"> Stay off the V-Cache cores</label>
+        <p class="hint">The last two apply the next time you open the app.</p>
+        <label>CPU temperature source <input name="lhmUrl" spellcheck="false"></label>
+        <p class="hint">Needs LibreHardwareMonitor running with its remote web server on.</p>
+        <button type="button" id="connect">Connect Claude</button>
+        <p class="hint">Adds this app to the Claude desktop app, so Claude can change your panels.</p>
+      </section>
+      <section>
+        <label>Server helper address <input name="agentUrl" placeholder="http://my-server:8771" spellcheck="false"></label>
+        <label>Server helper key <input name="agentToken" type="password" autocomplete="off"></label>
+        <label>Services to watch <textarea name="services" rows="6" spellcheck="false"></textarea></label>
+        <p class="hint">One per line: Name | http://address:port</p>
+        <label>Games <textarea name="games" rows="4" spellcheck="false"></textarea></label>
+        <p class="hint">One per line: Name | Program.exe | page to open. Leave the program empty to open it by hand only</p>
+      </section>
+    </div>
+    <p id="form-error" role="alert"></p>
+    <footer>
+      <button type="button" id="quit">Quit Command Center</button>
+      <span></span>
+      <button value="cancel" formnovalidate>Cancel</button>
+      <button type="button" id="save" class="primary">Save settings</button>
+    </footer>
+  </form>
+</dialog>
+<script src="/app.js"></script>
+</body>
+</html>
