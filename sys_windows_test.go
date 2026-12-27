@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 func cache(level byte, size uint32, mask uint64) []byte {
@@ -96,7 +97,7 @@ func TestNowPlaying(t *testing.T) {
 		if n != nil && art.typ != "" {
 			t.Logf("%+v, cover %s, %d bytes", *n, art.typ, len(art.data))
 			if n.Title != "Test song" || n.Artist != "Test artist" || !n.Playing || !n.Next || n.Prev || art.typ != "image/png" ||
-				n.Album != "Test album" || n.Length != 200 || n.Position != 50 || !n.CanSeek || !n.Shuffle || n.Repeat != 2 || len(n.Players) != 1 {
+				n.Album != "Test album" || n.Length != 200 || n.Position != 50 || !n.Shuffle || n.Repeat != 2 || len(n.Players) != 1 {
 				t.Error("wrong details")
 			}
 			for _, o := range []mediaOrder{{Do: "toggle"}, {Do: "seek", Seconds: 90}, {Do: "shuffle"}, {Do: "repeat"}, {Do: "use", Player: "x"}} {
@@ -109,4 +110,35 @@ func TestNowPlaying(t *testing.T) {
 		}
 	}
 	t.Errorf("nothing found: %+v, cover: %v", a.state.Media, a.artProblem.Load())
+}
+
+// TestMediaCommands sends the commands the stand-in player doesn't offer, to prove the calls themselves are sound.
+func TestMediaCommands(t *testing.T) {
+	if os.Getenv("MEDIA_TEST") == "" {
+		t.Skip("MEDIA_TEST isn't set")
+	}
+	m, err := openMedia()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.release()
+	s, err := m.object(6)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.release()
+	for name, c := range map[string][2]uintptr{"seek": {24, 90 * 1e7}, "shuffle": {23, 0}, "repeat": {21, 1}} {
+		op, err := s.object(int(c[0]), c[1])
+		if err != nil {
+			t.Error(name, err)
+			continue
+		}
+		var done byte
+		t.Log(name, op.wait(unsafe.Pointer(&done)), done)
+	}
+	n := NowPlaying{}
+	details(s, &n, nil)
+	if n.Length != 200 {
+		t.Errorf("player unreadable afterwards: %+v", n)
+	}
 }

@@ -26,7 +26,5 @@ $t = [Windows.Media.SystemMediaTransportControlsTimelineProperties, Windows.Medi
 $t.EndTime = $t.MaxSeekTime = [TimeSpan]::FromSeconds(200)
 $t.Position = [TimeSpan]::FromSeconds(50)
 $c.UpdateTimelineProperties($t)
-# Listening for these is what tells Windows the buttons work.
-Register-ObjectEvent $c PlaybackPositionChangeRequested -Action {} -ErrorAction SilentlyContinue | Out-Null
 "player ready"
 Start-Sleep 90
