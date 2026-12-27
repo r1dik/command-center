@@ -255,6 +255,9 @@ func (a *App) update(ctx context.Context) error {
 			return err
 		}
 		a.respawn.Store(true)
+		a.mu.Lock()
+		a.send(event("closing", nil)) // the page lets go of framed pages, which could ask before closing
+		a.mu.Unlock()
 		time.AfterFunc(300*time.Millisecond, a.stop)
 	}
 	return nil

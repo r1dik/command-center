@@ -73,6 +73,9 @@ func runDashboard(mode string) error {
 	}
 	if err != nil {
 		if alreadyRunning(port) {
+			if showWindow() {
+				return nil
+			}
 			return openWindow(login, soft)
 		}
 		return fmt.Errorf("Port %d is taken by another program. Change \"port\" in %s and open Command Center again.", port, configPath())
@@ -92,29 +95,21 @@ func runDashboard(mode string) error {
 		go app.wallpaperLoop()
 	}
 	if window {
-		start := time.Now()
+		closeWindows() // left behind by a copy that has ended
 		go func() { winErr <- openWindow(login, soft) }()
 		select {
 		case err := <-winErr:
-			if err != nil && time.Since(start) < 5*time.Second {
+			if err != nil {
 				return err
 			}
-			if time.Since(start) < 5*time.Second {
-				<-app.quit // an older window took over; stay until Quit is pressed
-			}
 			app.stop()
-			window = false
 		case <-app.quit:
 		}
 	}
 	<-app.quit
 	time.Sleep(150 * time.Millisecond)
 	if window {
-		closeWindow()
-		select {
-		case <-winErr:
-		case <-time.After(6 * time.Second):
-		}
+		closeWindows()
 	}
 	if app.respawn.Load() {
 		exe, err := os.Executable()

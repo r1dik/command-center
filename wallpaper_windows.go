@@ -115,9 +115,7 @@ func wallpaperEngineConfig() (string, []string) {
 
 func dashboardMonitor() (rect, bool) {
 	pDpiContext.Call(^uintptr(3))
-	foundRects = nil
-	pEnumMonitors.Call(0, 0, monitorCB, 0)
-	return pickMonitor(foundRects)
+	return pickMonitor(monitors())
 }
 
 func thisScreen() screen {
@@ -125,7 +123,7 @@ func thisScreen() screen {
 	if !ok {
 		return screen{index: -1}
 	}
-	return screen{names: displayNames(r), index: slices.Index(foundRects, r), left: int(r.L), top: int(r.T)}
+	return screen{names: displayNames(r), index: slices.Index(monitors(), r), left: int(r.L), top: int(r.T)}
 }
 
 // displayNames lists Windows' names for a screen.

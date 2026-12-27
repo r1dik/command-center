@@ -28,9 +28,10 @@ func protect(b []byte) ([]byte, error)   { return b, nil }
 func unprotect(b []byte) ([]byte, error) { return b, nil }
 func hideTyping() func()                 { return func() {} }
 
-func closeWindow()   {}
-func restartHelper() {}
-func mediaLoop(*App) {}
+func closeWindows() bool { return true }
+func showWindow() bool   { return false }
+func restartHelper()     {}
+func mediaLoop(*App)     {}
 
 func mixerLoop(*App) {}
 

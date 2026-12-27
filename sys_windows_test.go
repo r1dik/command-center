@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/binary"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -251,5 +253,50 @@ func TestPhotograph(t *testing.T) {
 		t.Error("no name for the main screen")
 	} else {
 		t.Log("main screen:", n)
+	}
+}
+
+// Two windows are opened the way an update can leave them, then both have to go.
+func TestWindowsClose(t *testing.T) {
+	if findEdge() == "" {
+		t.Skip("no Edge")
+	}
+	if !ownTitle(windowTitle) || ownTitle(windowTitle+" - Work - Microsoft\u200b Edge") {
+		t.Error("titles")
+	}
+	t.Setenv("COMMAND_CENTER_DIR", t.TempDir())
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.Write([]byte("<title>" + windowTitle + "</title>hello"))
+	}))
+	defer s.Close()
+	ends := make(chan error, 2)
+	for n := 1; n <= 2; n++ {
+		go func() { ends <- openWindow(s.URL, true) }()
+		for i := 0; len(dashboardWindows()) < n; i++ {
+			if i > 120 {
+				t.Fatalf("window %d didn't open", n)
+			}
+			time.Sleep(250 * time.Millisecond)
+		}
+	}
+	time.Sleep(3 * time.Second)
+	select {
+	case err := <-ends:
+		t.Fatal("gave up on an open window: ", err)
+	default:
+	}
+	if !closeWindows() {
+		t.Fatal("still open: ", len(dashboardWindows()))
+	}
+	for range 2 {
+		select {
+		case err := <-ends:
+			if err != nil {
+				t.Error(err)
+			}
+		case <-time.After(30 * time.Second):
+			t.Fatal("didn't notice the window closing")
+		}
 	}
 }

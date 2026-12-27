@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unsafe"
@@ -254,8 +255,9 @@ func pickMonitor(ms []rect) (rect, bool) {
 }
 
 var (
+	enumLock   sync.Mutex // the callbacks below share these
 	foundRects []rect
-	foundWin   uintptr
+	foundWins  []uintptr
 	monitorCB  = syscall.NewCallback(func(_, _ uintptr, r *rect, _ uintptr) uintptr {
 		foundRects = append(foundRects, *r)
 		return 1
@@ -267,39 +269,93 @@ var (
 		var t, c [128]uint16
 		pGetWindowText.Call(h, uintptr(unsafe.Pointer(&t[0])), 128)
 		pGetClassName.Call(h, uintptr(unsafe.Pointer(&c[0])), 128)
-		if strings.HasPrefix(syscall.UTF16ToString(t[:]), windowTitle) && strings.HasPrefix(syscall.UTF16ToString(c[:]), "Chrome_WidgetWin") {
-			foundWin = h
-			return 0
+		if ownTitle(syscall.UTF16ToString(t[:])) && strings.HasPrefix(syscall.UTF16ToString(c[:]), "Chrome_WidgetWin") {
+			foundWins = append(foundWins, h)
 		}
 		return 1
 	})
+	pForeground = user32.NewProc("SetForegroundWindow")
+	pIsIconic   = user32.NewProc("IsIconic")
 )
+
+// ownTitle leaves out an ordinary browser window that happens to show a page of the same name.
+func ownTitle(s string) bool {
+	return strings.HasPrefix(s, windowTitle) && !strings.HasSuffix(s, "Edge")
+}
+
+// dashboardWindows finds every open window of this app, also ones an earlier copy left behind.
+func dashboardWindows() []uintptr {
+	enumLock.Lock()
+	defer enumLock.Unlock()
+	foundWins = nil
+	pEnumWindows.Call(windowCB, 0)
+	if len(foundWins) == 0 {
+		return nil
+	}
+	names, own := processMap(), []uintptr{}
+	for _, h := range foundWins {
+		var pid uint32
+		pWindowProcess.Call(h, uintptr(unsafe.Pointer(&pid)))
+		if strings.EqualFold(names[pid], "msedge.exe") {
+			own = append(own, h)
+		}
+	}
+	return own
+}
+
+func monitors() []rect {
+	enumLock.Lock()
+	defer enumLock.Unlock()
+	foundRects = nil
+	pEnumMonitors.Call(0, 0, monitorCB, 0)
+	return foundRects
+}
 
 func moveToUltrawide() {
 	pDpiContext.Call(^uintptr(3)) // per-monitor v2, so sizes are real pixels
-	pEnumMonitors.Call(0, 0, monitorCB, 0)
-	r, ok := pickMonitor(foundRects)
+	r, ok := pickMonitor(monitors())
 	if !ok {
 		return
 	}
 	for i := 0; i < 60; i++ {
 		time.Sleep(250 * time.Millisecond)
-		pEnumWindows.Call(windowCB, 0)
-		if foundWin != 0 {
-			pShowWindow.Call(foundWin, 9) // restore
-			pSetWindowPos.Call(foundWin, 0, uintptr(r.L), uintptr(r.T), uintptr(r.R-r.L), uintptr(r.B-r.T), 0x14)
-			pShowWindow.Call(foundWin, 3) // maximize on that screen
+		if w := dashboardWindows(); len(w) > 0 {
+			pShowWindow.Call(w[0], 9) // restore
+			pSetWindowPos.Call(w[0], 0, uintptr(r.L), uintptr(r.T), uintptr(r.R-r.L), uintptr(r.B-r.T), 0x14)
+			pShowWindow.Call(w[0], 3) // maximize on that screen
 			return
 		}
 	}
 }
 
-func closeWindow() {
-	foundWin = 0
-	pEnumWindows.Call(windowCB, 0)
-	if foundWin != 0 {
-		pPostMessage.Call(foundWin, 0x10, 0, 0)
+// showWindow brings the open dashboard to the front, if there is one.
+func showWindow() bool {
+	w := dashboardWindows()
+	if len(w) == 0 {
+		return false
 	}
+	if v, _, _ := pIsIconic.Call(w[0]); v != 0 {
+		pShowWindow.Call(w[0], 9)
+	}
+	pForeground.Call(w[0])
+	return true
+}
+
+// closeWindows closes every window of this app and reports whether they're all gone.
+func closeWindows() bool {
+	for i := range 40 {
+		w := dashboardWindows()
+		if len(w) == 0 {
+			return true
+		}
+		if i%10 == 0 {
+			for _, h := range w {
+				pPostMessage.Call(h, 0x10, 0, 0)
+			}
+		}
+		time.Sleep(150 * time.Millisecond)
+	}
+	return false
 }
 
 // restartHelper opens the updated helper in a console window of its own and ends this one.
@@ -332,7 +388,7 @@ func openWindow(url string, soft bool) error {
 		return fmt.Errorf("Microsoft Edge wasn't found, and the dashboard window needs it")
 	}
 	args := []string{"--app=" + url, "--user-data-dir=" + filepath.Join(dataDir(), "window"), "--no-first-run",
-		"--no-default-browser-check", "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-features=msEdgeStartupBoost"}
+		"--no-default-browser-check", "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-background-mode", "--disable-features=msEdgeStartupBoost"}
 	if soft {
 		args = append(args, "--disable-gpu")
 	}
@@ -341,7 +397,34 @@ func openWindow(url string, soft bool) error {
 		return err
 	}
 	go moveToUltrawide()
-	return cmd.Wait()
+	return waitForWindow(cmd)
+}
+
+// waitForWindow returns once the dashboard's window is gone. Edge can hand a new window to a copy
+// of itself that's already running and end at once, or keep running with no window left, so the
+// window itself is what counts.
+func waitForWindow(cmd *exec.Cmd) error {
+	start, ended := time.Now(), make(chan error, 1)
+	go func() { ended <- cmd.Wait() }()
+	seen, missing := false, 0
+	for {
+		select {
+		case err := <-ended:
+			if time.Since(start) > 5*time.Second && len(dashboardWindows()) == 0 {
+				return nil
+			}
+			if err != nil && !seen {
+				return err
+			}
+			ended = nil // handed over
+		case <-time.After(2 * time.Second):
+			if len(dashboardWindows()) > 0 {
+				seen, missing = true, 0
+			} else if missing++; seen && missing >= 5 {
+				return nil
+			}
+		}
+	}
 }
 
 func alert(msg string) {

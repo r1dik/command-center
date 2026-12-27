@@ -505,6 +505,7 @@ const es = new EventSource("/api/events");
 es.addEventListener("history", e => { for (const k in hist) delete hist[k]; Object.assign(hist, JSON.parse(e.data)); });
 es.addEventListener("mixer", e => { const m = JSON.parse(e.data); if (state) state.mixer = m; for (const l of live.values()) l.mixer?.(m); });
 es.addEventListener("wallpaper", e => { if (state) state.wallpaper = JSON.parse(e.data); $("#settings").open ? previewWall() : backdrop(); });
+es.addEventListener("closing", () => { for (const f of document.querySelectorAll("iframe")) f.remove(); });
 es.addEventListener("media", e => media(JSON.parse(e.data)));
 let rev = 0;
 es.addEventListener("layout", e => { layout = JSON.parse(e.data); layout.rev = ++rev; render(); });
