@@ -127,8 +127,13 @@ const MAKE = {
   // Small while idle. When a game starts, or a page is opened by hand, the page takes the whole
   // dashboard and the header carries the stats and the music. A page that isn't up yet stays small.
   game(p, body) {
-    let open = null, auto = false, was = {}, shown = "";
+    let open = null, auto = false, was = {}, shown = "", starting = "";
     const go = (name, a) => { open = name; auto = a; if (state) update(state); };
+    const start = async x => {
+      if (starting) return; starting = x.name; go(x.name, false);
+      try { await post("/api/start-app/" + encodeURIComponent(x.name)); const now = state.games.find(y => y.name === x.name); if (now) now.ready = true; } catch (e) { toast(e.message); }
+      starting = ""; update(state);
+    };
     const update = st => {
       const games = st.games || [];
       for (const g of games) {
@@ -137,15 +142,15 @@ const MAKE = {
         was[g.name] = g.running;
       }
       const g = games.find(x => x.name === open), full = !!g?.ready && !g.window; if (!g) open = null;
-      const key = JSON.stringify(full ? [g.name, g.url] : [games.map(x => [x.name, x.window]), g?.window ? "" : g?.name]);
+      const key = JSON.stringify(full ? [g.name, g.url] : [games.map(x => [x.name, x.window]), g?.window ? "" : g?.name, g?.canStart, starting]);
       body.parentNode?.classList.toggle("playing", full); document.body.classList.toggle("game-open", full);
       if (key !== shown) {
         shown = key; showVolume(false); $("#grid").scrollTop = 0;
         if (full) { body.replaceChildren(); frame(body, { title: g.name }, g.url, "allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"); }
         else {
           const box = el("div", "launch");
-          for (const x of games) { const b = el("button", "", "Open " + x.name); b.onclick = () => x.window ? popOut(x) : go(x.name, false); box.append(b); }
-          box.append(el("p", "hint", g && !g.window ? `The ${g.name} page isn't answering at ${g.url}. Start its app and it will open here.` : games.length ? "Game pages open by themselves when the game starts." : "Add games in Settings")); body.replaceChildren(box);
+          for (const x of games) { const b = el("button", "", "Open " + x.name); b.onclick = () => x.window ? popOut(x) : !state.games.find(y => y.name === x.name)?.ready && state.games.find(y => y.name === x.name)?.canStart ? start(x) : go(x.name, false); box.append(b); }
+          box.append(el("p", "hint", starting ? `Starting ${starting}. It opens here when it's ready.` : g && !g.window ? g.canStart ? `The ${g.name} app isn't open. Press Open ${g.name} to start it.` : `The ${g.name} page isn't answering at ${g.url}. Start its app yourself this once; after that the button can.` : games.length ? "Game pages open by themselves when the game starts." : "Add games in Settings")); body.replaceChildren(box);
         }
       }
       gameBar(full ? g : null, st);
@@ -480,14 +485,14 @@ $("#open-settings").onclick = attempt(async () => {
   if (!sounds.length) $("#muted div").append(el("p", "hint", "Programs show up here once they've made a sound."));
   if (!F.backgroundFrom.value) F.backgroundFrom.value = "wallpaper";
   for (const k of ["startup", "keepOffGPU", "keepOffVCache"]) F[k].checked = s[k];
-  F.games.value = (s.games || []).map(x => `${x.name} | ${x.exes.join(", ")} | ${x.url}`).join("\n"); F.agentToken.value = ""; F.agentToken.placeholder = s.hasToken ? "Saved. Leave empty to keep it" : "";
+  F.games.value = (s.games || []).map(x => `${x.name} | ${x.exes.join(", ")} | ${x.url}${x.options ? " | " + x.options : ""}`).join("\n"); F.agentToken.value = ""; F.agentToken.placeholder = s.hasToken ? "Saved. Leave empty to keep it" : "";
   F.trackerKey.value = ""; F.trackerKey.placeholder = s.hasTrackerKey ? "Saved. Leave empty to keep it" : "";
   F.services.value = (s.services || []).map(x => `${x.name} | ${x.url}`).join("\n"); $("#form-error").textContent = ""; solids.blur = s.solidBlur; solids.clear = s.solidClear; previewWall();
   $("#checked").textContent = state ? `You have version ${state.version}${state.helperVersion ? `, and the server helper has ${state.helperVersion}` : ""}.` : ""; $("#settings").showModal();
 });
 $("#save").onclick = async () => {
   const s = { services: F.services.value.split("\n").filter(l => l.trim()).map(l => { const i = l.indexOf("|"); return { name: l.slice(0, i < 0 ? l.length : i).trim(), url: i < 0 ? "" : l.slice(i + 1).trim() }; }) };
-  s.games = F.games.value.split("\n").filter(l => l.trim()).map(l => { const [name = "", exes = "", ...u] = l.split("|"); return { name: name.trim(), exes: exes.split(",").map(x => x.trim()).filter(Boolean), url: u.join("|").trim() }; });
+  s.games = F.games.value.split("\n").filter(l => l.trim()).map(l => { const [name = "", exes = "", ...u] = l.split("|"); return { name: name.trim(), exes: exes.split(",").map(x => x.trim()).filter(Boolean), url: (u[0] || "").trim(), options: u.slice(1).join(" ").trim() }; });
   for (const k of ["gameMode", "lhmUrl", "agentUrl", "agentToken", "trackerUrl", "trackerKey", "background", "backgroundFrom"]) s[k] = F[k].value.trim();
   for (const k of ["startup", "keepOffGPU", "keepOffVCache"]) s[k] = F[k].checked;
   s.alwaysMuted = [...document.querySelectorAll("#muted input:checked")].map(i => ({ id: i.value }));

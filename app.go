@@ -43,11 +43,12 @@ type Container struct {
 }
 
 type GameState struct {
-	Name    string `json:"name"`
-	URL     string `json:"url"`
-	Running bool   `json:"running"`
-	Ready   bool   `json:"ready"`  // its page answers
-	Window  bool   `json:"window"` // its site refuses to be shown inside another page
+	Name     string `json:"name"`
+	URL      string `json:"url"`
+	Running  bool   `json:"running"`
+	Ready    bool   `json:"ready"`              // its page answers
+	CanStart bool   `json:"canStart,omitempty"` // the page's app is known
+	Window   bool   `json:"window"`             // its site refuses to be shown inside another page
 }
 
 type State struct {
@@ -104,6 +105,8 @@ type App struct {
 	helperVersion string
 	updating      sync.Mutex
 	respawn       atomic.Bool
+	starting      sync.Mutex
+	learned       map[string]bool // pages whose app has been looked up; only checkGames uses it
 }
 
 func newApp(cfg *Config, demo bool) *App {
@@ -404,6 +407,16 @@ func (a *App) checkGames(client *http.Client, cfg Config) {
 		// A page on this PC only exists while its app is open.
 		if u, err := url.Parse(g.URL); err == nil && isLoopbackHost(u.Hostname()) {
 			out[i].Ready = probe(client, Service{g.Name, g.URL}).Up
+			if out[i].Ready && !a.learned[g.URL] {
+				a.learnApp(g.URL)
+				if a.learned == nil {
+					a.learned = map[string]bool{}
+				}
+			}
+			if a.learned != nil {
+				a.learned[g.URL] = out[i].Ready
+			}
+			out[i].CanStart = a.config().Apps[g.URL] != ""
 		}
 		out[i].Window = a.refusesFrame(client, g.URL)
 	}

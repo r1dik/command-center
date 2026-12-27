@@ -28,9 +28,10 @@ type Service struct {
 
 // Game is a page the game panel can open. With programs listed, it opens by itself while one is running.
 type Game struct {
-	Name string   `json:"name"`
-	Exes []string `json:"exes"`
-	URL  string   `json:"url"`
+	Name    string   `json:"name"`
+	Exes    []string `json:"exes"`
+	URL     string   `json:"url"`
+	Options string   `json:"options,omitempty"` // for the page's own app, when the Open button starts it
 }
 
 type Panel struct {
@@ -48,27 +49,28 @@ type Panel struct {
 }
 
 type Config struct {
-	Ver            int       `json:"ver"`
-	Port           int       `json:"port"`
-	UIToken        string    `json:"uiToken"`
-	MCPToken       string    `json:"mcpToken"`
-	Accent         string    `json:"accent"`
-	GameMode       string    `json:"gameMode"` // auto, on, off
-	OffVCache      bool      `json:"keepOffVCache"`
-	SoftRender     bool      `json:"keepOffGPU"`
-	LHMURL         string    `json:"lhmUrl"`
-	AgentURL       string    `json:"agentUrl"`
-	AgentToken     string    `json:"agentToken"`
-	Background     string    `json:"background"`     // off, blur or clear
-	BackgroundFrom string    `json:"backgroundFrom"` // wallpaper or picture
-	SolidBlur      int       `json:"solidBlur"`      // how solid panels are, in percent, for each style
-	SolidClear     int       `json:"solidClear"`
-	AlwaysMuted    []string  `json:"alwaysMuted,omitempty"` // programs kept muted and off the mixer, by slider id
-	TrackerURL     string    `json:"trackerUrl,omitempty"`
-	TrackerKey     []byte    `json:"trackerKey,omitempty"` // encrypted by Windows for this user account
-	Services       []Service `json:"services"`
-	Games          []Game    `json:"games"`
-	Panels         []Panel   `json:"panels"`
+	Ver            int               `json:"ver"`
+	Port           int               `json:"port"`
+	UIToken        string            `json:"uiToken"`
+	MCPToken       string            `json:"mcpToken"`
+	Accent         string            `json:"accent"`
+	GameMode       string            `json:"gameMode"` // auto, on, off
+	OffVCache      bool              `json:"keepOffVCache"`
+	SoftRender     bool              `json:"keepOffGPU"`
+	LHMURL         string            `json:"lhmUrl"`
+	AgentURL       string            `json:"agentUrl"`
+	AgentToken     string            `json:"agentToken"`
+	Background     string            `json:"background"`     // off, blur or clear
+	BackgroundFrom string            `json:"backgroundFrom"` // wallpaper or picture
+	SolidBlur      int               `json:"solidBlur"`      // how solid panels are, in percent, for each style
+	SolidClear     int               `json:"solidClear"`
+	AlwaysMuted    []string          `json:"alwaysMuted,omitempty"` // programs kept muted and off the mixer, by slider id
+	TrackerURL     string            `json:"trackerUrl,omitempty"`
+	TrackerKey     []byte            `json:"trackerKey,omitempty"` // encrypted by Windows for this user account
+	Services       []Service         `json:"services"`
+	Games          []Game            `json:"games"`
+	Apps           map[string]string `json:"apps,omitempty"` // the program behind each page on this PC, see launch.go
+	Panels         []Panel           `json:"panels"`
 }
 
 func newToken() string {
@@ -235,6 +237,9 @@ func checkGame(g Game, ownPort int) error {
 		if len(e) > 100 || !strings.HasSuffix(strings.ToLower(e), ".exe") || strings.ContainsAny(e, `\/:`) || hasControl(e) {
 			return fmt.Errorf("%q: %q must be a program name such as Game.exe, without a folder", g.Name, e)
 		}
+	}
+	if err := checkOptions(g.Options); err != nil {
+		return fmt.Errorf("%q: %w", g.Name, err)
 	}
 	u, err := url.Parse(g.URL)
 	if err != nil || u.Host == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") {

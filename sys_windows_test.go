@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/binary"
 	"math"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -299,4 +300,49 @@ func TestWindowsClose(t *testing.T) {
 			t.Fatal("didn't notice the window closing")
 		}
 	}
+}
+
+func TestListeningApp(t *testing.T) {
+	self, _ := os.Executable()
+	for _, addr := range []string{"127.0.0.1:0", "[::1]:0"} {
+		l, err := net.Listen("tcp", addr)
+		if err != nil {
+			t.Log(err)
+			continue
+		}
+		if p := listeningApp(l.Addr().(*net.TCPAddr).Port); !strings.EqualFold(filepath.Base(p), filepath.Base(self)) {
+			t.Errorf("%s: %q", addr, p)
+		}
+		l.Close()
+	}
+	if p := listeningApp(1); p != "" {
+		t.Error(p)
+	}
+}
+
+// The test program starts a copy of itself, which leaves a note saying where it was started.
+func TestLaunch(t *testing.T) {
+	note := os.Getenv("LAUNCH_NOTE")
+	if note != "" {
+		dir, _ := os.Getwd()
+		os.WriteFile(note, []byte(dir), 0o600)
+		return
+	}
+	note = filepath.Join(t.TempDir(), "note")
+	t.Setenv("LAUNCH_NOTE", note)
+	self, _ := os.Executable()
+	if err := launch(self, []string{"-test.run=TestLaunch"}); err != nil {
+		t.Fatal(err)
+	}
+	for range 60 {
+		if b, _ := os.ReadFile(note); len(b) > 0 {
+			if !strings.EqualFold(string(b), filepath.Dir(self)) {
+				t.Errorf("started in %s", b)
+			}
+			time.Sleep(time.Second)
+			return
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	t.Fatal("it didn't start")
 }

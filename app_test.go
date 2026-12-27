@@ -745,3 +745,35 @@ func TestAlwaysMuted(t *testing.T) {
 		t.Error(m)
 	}
 }
+
+func TestStartApp(t *testing.T) {
+	a, s := testApp(t)
+	h := map[string]string{"Cookie": cookieName + "=" + a.cfg.UIToken, "Origin": s.URL}
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	defer up.Close()
+	a.cfg.Games = []Game{{Name: "Map", URL: up.URL, Exes: []string{}}, {Name: "Far", URL: "https://example.com"}}
+	if c, m := do(t, "POST", s.URL+"/api/start-app/Map", "{}", h); c != 400 || !strings.Contains(m, "yourself") {
+		t.Error(c, m)
+	}
+	a.cfg.Apps = map[string]string{up.URL: "/nowhere/map.exe", "https://example.com": "/nowhere/x.exe"}
+	if c, m := do(t, "POST", s.URL+"/api/start-app/Map", "{}", h); c != 200 { // it's already up
+		t.Error(c, m)
+	}
+	if a.startApp("Far") == nil || a.startApp("Other") == nil {
+		t.Error("started something it shouldn't")
+	}
+	if c, _ := do(t, "POST", s.URL+"/api/start-app/Map", "{}", nil); c == 200 {
+		t.Error("started without the window's cookie")
+	}
+	for p, want := range map[string]bool{`C:\Users\me\Downloads\MapThing.exe`: true, `C:\Program Files\nodejs\node.exe`: false, `C:\Windows\System32\svchost.exe`: false, `C:\x\run.bat`: false} {
+		if startable(p) != want {
+			t.Error(p)
+		}
+	}
+	if checkOptions("--no-open --mode=small -q") != nil || checkOptions("--x=a&b") == nil || checkOptions("C:/x.exe") == nil {
+		t.Error("options")
+	}
+	if localPort("http://localhost:81/x") != 81 || localPort("http://127.0.0.1") != 80 || localPort("http://example.com:81") != 0 {
+		t.Error("ports")
+	}
+}

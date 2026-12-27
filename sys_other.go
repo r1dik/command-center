@@ -38,3 +38,6 @@ func mixerLoop(*App) {}
 func wallpaperEngineConfig() (string, []string)  { return "", nil }
 func thisScreen() screen                         { return screen{} }
 func photographWallpaper() (*image.RGBA, string) { return nil, "windows only" }
+
+func listeningApp(int) string                    { return "" }
+func launch(path string, options []string) error { return exec.Command(path, options...).Start() }

@@ -92,7 +92,7 @@ func baseTools() []obj {
 			"inputSchema": schema(obj{"name": str("Name to show"), "url": str("http://host:port or tcp://host:port")}, "name", "url")},
 		{"name": "remove_service", "annotations": rm, "description": "Stop watching a service.", "inputSchema": schema(obj{"name": str("Service name")}, "name")},
 		{"name": "set_game", "annotations": rw, "description": "Add a game to the game panel, or change one by name. Its page opens while one of the programs is running.",
-			"inputSchema": schema(obj{"name": str("Name to show"), "exes": obj{"type": "array", "items": obj{"type": "string"}, "description": "Program names, e.g. Game.exe. Leave empty for a page that only opens by hand"}, "url": str("Companion page to open; the site must allow framing")}, "name", "url")},
+			"inputSchema": schema(obj{"name": str("Name to show"), "exes": obj{"type": "array", "items": obj{"type": "string"}, "description": "Program names, e.g. Game.exe. Leave empty for a page that only opens by hand"}, "url": str("Companion page to open; the site must allow framing"), "options": str("For a page on this PC: start options for its app, such as --no-open. The user's Open button starts the app")}, "name", "url")},
 		{"name": "remove_game", "annotations": rm, "description": "Remove a game from the game panel.", "inputSchema": schema(obj{"name": str("Game name")}, "name")},
 		{"name": "set_game_mode", "annotations": rw, "description": "Game mode slows updates. auto turns it on when something is full screen.",
 			"inputSchema": schema(obj{"mode": obj{"type": "string", "enum": []string{"auto", "on", "off"}}}, "mode")},
@@ -135,9 +135,9 @@ func (a *App) callTool(name string, args json.RawMessage) (string, error) {
 		args = json.RawMessage("{}")
 	}
 	var in struct {
-		ID, Name, URL, Metric, Color, Mode string
-		Exes                               []string
-		IncludeHTML                        bool `json:"include_html"`
+		ID, Name, URL, Metric, Color, Mode, Options string
+		Exes                                        []string
+		IncludeHTML                                 bool `json:"include_html"`
 	}
 	if name != "set_panel" {
 		if err := json.Unmarshal(args, &in); err != nil {
@@ -281,7 +281,7 @@ func (a *App) callTool(name string, args json.RawMessage) (string, error) {
 		if in.Exes == nil {
 			in.Exes = []string{}
 		}
-		g := Game{in.Name, in.Exes, in.URL}
+		g := Game{in.Name, in.Exes, in.URL, strings.TrimSpace(in.Options)}
 		return "Saved.", a.changeConfig(func(c *Config) error {
 			if err := checkGame(g, c.Port); err != nil {
 				return err

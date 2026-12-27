@@ -91,6 +91,7 @@ func (a *App) handler(port int) http.Handler {
 	post("/api/layout", a.postLayout)
 	post("/api/undo", func(*http.Request) (any, error) { return nil, a.undoPanels() })
 	post("/api/remove/{id}", func(r *http.Request) (any, error) { return nil, a.removePanel(r.PathValue("id")) })
+	post("/api/start-app/{name}", func(r *http.Request) (any, error) { return nil, a.startApp(r.PathValue("name")) })
 	post("/api/restart/{name}", func(r *http.Request) (any, error) {
 		cfg := a.config()
 		if cfg.AgentURL == "" {
