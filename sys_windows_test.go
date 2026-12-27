@@ -398,14 +398,38 @@ func TestColorProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = base
-	os.WriteFile(filepath.Join(profileDir(), "cctest.icc"), testICC("CC test", table), 0o644)
+	// A real profile with brightness curves added to it
+	be := binary.BigEndian
+	n := int(be.Uint32(base[128:]))
+	made := append([]byte{}, base[:132]...)
+	be.PutUint32(made[128:], uint32(n+1))
+	for i := range n {
+		e := append([]byte{}, base[132+i*12:144+i*12]...)
+		be.PutUint32(e[4:], be.Uint32(e[4:])+12)
+		made = append(made, e...)
+	}
+	for (len(base)+12)%4 != 0 {
+		base = append(base, 0)
+	}
+	made = append(made, "vcgt"...)
+	made = be.AppendUint32(be.AppendUint32(made, uint32(len(base)+12)), uint32(len(table)))
+	made = append(append(made, base[132+n*12:]...), table...)
+	for len(made)%4 != 0 {
+		made = append(made, 0)
+	}
+	be.PutUint32(made, uint32(len(made)))
+	if err := os.WriteFile(filepath.Join(profileDir(), "cctest.icc"), made, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	defer os.Remove(filepath.Join(profileDir(), "cctest.icc"))
 	for _, f := range []string{ps[0].File, "cctest.icc", ps[len(ps)-1].File, ps[0].File} {
 		note, err := applyProfile("", f)
 		t.Log(f, "|", note, "|", err)
 		if len(ss) > 0 && err != nil {
 			t.Error(err)
+		}
+		if strings.Contains(note, "refused") {
+			t.Error("curves")
 		}
 	}
 }

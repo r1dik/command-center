@@ -233,7 +233,9 @@ func applyProfile(screen, file string) (note string, err error) {
 	if s.hdr {
 		did = append(did, "HDR is on")
 	}
-	did = append(did, loadRamp(s, b, before))
+	if strings.EqualFold(now, file) {
+		did = append(did, loadRamp(s, b, before))
+	}
 	note = s.Name + ": " + strings.Join(did, "; ")
 	if !strings.EqualFold(now, file) {
 		return note, errors.New("Windows kept the old profile")
