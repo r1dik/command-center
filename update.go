@@ -212,7 +212,7 @@ func (a *App) updateLoop() {
 		select {
 		case <-a.quit:
 			return
-		case <-time.After(6 * time.Hour):
+		case <-time.After(15 * time.Minute):
 		}
 	}
 }
