@@ -242,7 +242,7 @@ func (a *App) run() {
 		}
 		var ms runtime.MemStats
 		runtime.ReadMemStats(&ms)
-		m["app.mem_mb"] = float64(ms.Sys >> 20)
+		m["app.mem_mb"] = float64((ms.Sys - ms.HeapReleased) >> 20)
 		a.tick(m, name, gaming, interval)
 		select {
 		case <-a.quit:

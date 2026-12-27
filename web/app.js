@@ -124,11 +124,11 @@ const MAKE = {
       s => s.state === "busy" ? "" : s.state === "up" ? confirmButton("Restart", "Restarting", s.name + " is restarting", "/api/restart-server/" + encodeURIComponent(s.id), s.players)
         : confirmButton("Start", "Starting", s.name + " is starting", "/api/restart-server/" + encodeURIComponent(s.id)));
   },
-  // Small while idle. When a game starts, or a page is opened by hand, it covers the left side of the grid.
+  // Small while idle. When a game starts, or a page is opened by hand, the page takes the whole
+  // dashboard and the header carries the stats and the music. A page that isn't up yet stays small.
   game(p, body) {
     let open = null, auto = false, was = {}, shown = "";
-    const strip = [["gpu.temp", "GPU"], ["gpu.usage", ""], ["gpu.power", ""], ["cpu.usage", "CPU"], ["cpu.temp", ""], ["gpu.vram_pct", "Video memory"], ["ram.pct", "Memory"]];
-    const go = (name, a) => { open = name; auto = a; shown = ""; if (state) update(state); };
+    const go = (name, a) => { open = name; auto = a; if (state) update(state); };
     const update = st => {
       const games = st.games || [];
       for (const g of games) {
@@ -136,27 +136,21 @@ const MAKE = {
         if (!g.running && was[g.name] && auto && open === g.name) open = games.find(x => x.running)?.name ?? null;
         was[g.name] = g.running;
       }
-      const g = games.find(x => x.name === open); if (!g) open = null;
-      const node = body.parentNode, key = JSON.stringify(g ? [g.name, g.url, g.ready, g.window] : games.map(x => [x.name, x.window]));
-      node?.classList.toggle("playing", !!g); document.body.classList.toggle("game-open", !!g);
+      const g = games.find(x => x.name === open), full = !!g?.ready && !g.window; if (!g) open = null;
+      const key = JSON.stringify(full ? [g.name, g.url] : [games.map(x => [x.name, x.window]), g?.window ? "" : g?.name]);
+      body.parentNode?.classList.toggle("playing", full); document.body.classList.toggle("game-open", full);
       if (key !== shown) {
-        shown = key;
-        if (!g) {
+        shown = key; showVolume(false); $("#grid").scrollTop = 0;
+        if (full) { body.replaceChildren(); frame(body, { title: g.name }, g.url, "allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"); }
+        else {
           const box = el("div", "launch");
           for (const x of games) { const b = el("button", "", "Open " + x.name); b.onclick = () => x.window ? popOut(x) : go(x.name, false); box.append(b); }
-          box.append(el("p", "hint", games.length ? "Game pages open by themselves when the game starts." : "Add games in Settings")); body.replaceChildren(box);
-        } else {
-          const bar = el("div", "strip"), close = el("button", "", "Close"); close.onclick = () => go(null, false);
-          bar.append(el("b", "", g.name), ...strip.map(([k]) => { const s = el("span"); s.dataset.k = k; return s; }), close); body.replaceChildren(bar);
-          if (g.ready && g.window) {
-            const w = el("div", "waiting"), b = el("button", "", "Open " + g.name + " in its own window"); b.onclick = () => popOut(g);
-            w.append(el("p", "", "This site can't be shown inside another page."), b); body.append(w);
-          } else if (g.ready) frame(body, { title: g.name }, g.url, "allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads");
-          else body.append(el("p", "empty waiting", `The ${g.name} page isn't answering at ${g.url}. Start its app and it will show up here.`));
+          box.append(el("p", "hint", g && !g.window ? `The ${g.name} page isn't answering at ${g.url}. Start its app and it will open here.` : games.length ? "Game pages open by themselves when the game starts." : "Add games in Settings")); body.replaceChildren(box);
         }
       }
-      if (g) strip.forEach(([k, label], i) => { const s = body.querySelectorAll(".strip span")[i], v = st.metrics[k]; s.hidden = v == null; set(s, (label ? label + "  " : "") + fmt(v) + " " + info(k)[1]); });
+      gameBar(full ? g : null, st);
     };
+    $("#close-game").onclick = () => go(null, false);
     return update;
   },
   clock(p, body) { const t = el("div", "bigclock"); body.append(t); return () => set(t, time()); },
@@ -213,7 +207,7 @@ function render() {
   if (dragging) return;
   document.documentElement.style.setProperty("--accent", layout.accent);
   backdrop();
-  gameWidth();
+  aroundPanels();
   const keep = new Set();
   for (const p of layout.panels) {
     keep.add(p.id);
@@ -226,24 +220,26 @@ function render() {
       rm.onclick = attempt(() => post("/api/remove/" + p.id)); tools.append(rm, el("i")); node.append(body, tools); node.dataset.id = p.id;
       l?.node.remove(); l = { key, node }; l.update = MAKE[p.type](p, body, l); live.set(p.id, l); $("#grid").append(node);
     }
-    put(l.node, p); l.node.dataset.covered = p.col <= +document.documentElement.style.getPropertyValue("--game-w") ? "1" : "";
+    put(l.node, p);
     if (state) l.update(state);
   }
   for (const [id, l] of live) if (!keep.has(id)) { l.node.remove(); live.delete(id); }
 }
-// A game page covers the left 14 columns, then stretches right until it meets a panel.
-function gameWidth() {
-  const w = () => +document.documentElement.style.getPropertyValue("--game-w");
-  const next = layout.panels.filter(p => p.type !== "game" && p.row <= 12 && p.col > 14).map(p => p.col);
-  document.documentElement.style.setProperty("--game-w", Math.min(25, ...next) - 1);
-  // While a game page is open, a mixer it would cover drops to the bottom, still in reach.
-  const mix = layout.panels.find(p => p.type === "mixer" && p.row <= 12 && p.col <= w()); document.body.classList.toggle("mix-low", !!mix);
-  document.documentElement.style.setProperty("--game-h", mix ? 12 - Math.min(5, mix.h) : 12);
-  if (mix) document.documentElement.style.setProperty("--mix", `${13 - Math.min(5, mix.h)} / ${Math.min(mix.col, w() - 3)} / span ${Math.min(5, mix.h)} / span ${Math.min(mix.w, w() - Math.min(mix.col, w() - 3) + 1)}`);
-  // The small bar steps aside while a now playing panel is on screen and not behind a game page.
-  const shown = layout.panels.filter(p => p.type === "media" && p.row <= 12);
-  document.body.classList.toggle("np-shown", shown.length > 0); document.body.classList.toggle("np-clear", shown.some(p => p.col > w()));
+// The small bar steps aside while a now playing panel is on screen.
+function aroundPanels() {
+  document.body.classList.toggle("np-shown", layout.panels.some(p => p.type === "media" && p.row <= 12));
+  $("#volume").hidden = !layout.panels.some(p => p.type === "mixer");
 }
+// ---- header while a game page is open ----
+const STRIP = [["gpu.temp", "GPU"], ["gpu.usage", ""], ["gpu.power", ""], ["cpu.usage", "CPU"], ["cpu.temp", ""], ["gpu.vram_pct", "Video memory"], ["ram.pct", "Memory"]];
+function gameBar(g, st) {
+  const bar = $("#game"); bar.hidden = !g; if (!g) return;
+  if (!bar.firstChild) bar.append(el("b"), ...STRIP.map(() => el("span")));
+  set(bar.firstChild, g.name);
+  STRIP.forEach(([k, label], i) => { const s = bar.children[i + 1], v = st.metrics[k]; s.hidden = v == null; set(s, (label ? label + "  " : "") + fmt(v) + " " + info(k)[1]); });
+}
+function showVolume(on) { document.body.classList.toggle("mix-open", on); $("#volume").setAttribute("aria-pressed", on); }
+$("#volume").onclick = () => showVolume(!document.body.classList.contains("mix-open"));
 const put = (n, p) => { n.style.gridArea = `${p.row} / ${p.col} / span ${p.h} / span ${p.w}`; };
 
 // ---- arrange ----
@@ -337,7 +333,7 @@ MAKE.media = (p, body, live) => {
   live.tick = tick;
   return st => live.media(st.media);
 };
-setInterval(() => { if (!document.hidden) for (const l of live.values()) if (l.tick && !(document.body.classList.contains("game-open") && l.node.dataset.covered)) l.tick(); }, 1000);
+setInterval(() => { if (!document.hidden) for (const l of live.values()) if (l.tick && !document.body.classList.contains("game-open")) l.tick(); }, 1000);
 
 // ---- volume mixer ----
 const SPEAKER = "M2 6v4h2.5L8 13V3L4.500 6zM10.500 5.500a3.500 3.500 0 0 1 0 5M12.300 3.500a6.300 6.300 0 0 1 0 9".replace(/(\d)00\b/g, "$1");

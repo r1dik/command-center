@@ -20,10 +20,10 @@ It's written in Go with no third-party packages. The window is Microsoft Edge in
 
 - **Updates:** a button appears when a new release is out. It checks when it opens and every 15 minutes, or when you press **Settings > Check for updates**. Nothing updates until you press it, and downloads are checked against the fingerprint GitHub publishes.
 - **Now playing:** follows whichever player started last, such as Spotify or YouTube in a browser. It shows as a bar at the top, or as a large panel with seek, shuffle and repeat when the layout has one (panel type `media`).
-- **Volume mixer:** a panel of type `mixer` has a slider for each program. Scroll or drag to change it, click the name to mute. While a game page is open it moves to the bottom so you can still reach it.
+- **Volume mixer:** a panel of type `mixer` has a slider for each program. Scroll or drag to change it, click the name to mute. While a game page is open, **Volume** at the top shows it.
 - **Up next:** a panel of type `upnext` shows new episodes and titles partway through, from a media tracker that offers `/continue-watching` and `/alerts/new-episodes`. Its key is encrypted by Windows.
 - **Background:** a still of your Wallpaper Engine wallpaper on that screen, blurred or clear, or a picture of your own. The **Background** button switches between blurred, clear and off, and Settings has a slider for how solid the panels are. It never moves, so it costs games nothing. For animated scenes it's put together from the wallpaper's own artwork, without the effects. If it follows the wrong screen, pick another one under **Settings > Picture**.
-- **Games:** in Settings, add a line like `Name | Program.exe | https://page-to-open`.
+- **Games:** in Settings, add a line like `Name | Program.exe | https://page-to-open`. When the game starts, its page takes the whole dashboard, with small stats, the music controls and a **Volume** button along the top.
 - **CPU temperature and case fans:** Windows can't read these without a driver. Command Center picks them up from LibreHardwareMonitor if its remote web server is on.
 - **What Claude can do:** change panels, watched services and games, and create, set up and start AMP servers. It can't delete or restart a server, restart containers or accept a game's license.
 - **Your data:** settings are stored in `%APPDATA%\CommandCenter`. Nothing is sent anywhere except to the addresses you add and to GitHub, to check for updates.

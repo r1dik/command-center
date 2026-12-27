@@ -10,7 +10,7 @@ button.primary{background:var(--accent);border-color:var(--accent);color:#08111b
 button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 header{display:flex;align-items:center;gap:16px;padding:8px 20px 0;min-height:50px;position:relative}
-#clock{font-size:30px;line-height:1}
+#clock{font-size:30px;line-height:1;white-space:nowrap}
 #date,#mode{color:var(--dim)}
 nav{margin-left:auto;display:flex;gap:8px;opacity:.45;transition:opacity .15s}
 header:hover nav,nav:focus-within,.arranging nav{opacity:1}
@@ -77,7 +77,7 @@ iframe{border:0;flex:1;width:100%;min-height:0;background:var(--panel)}
 .high .bar i{background:var(--s2)}.high .warn{color:var(--s2)}
 .full .bar i{background:var(--bad)}.full .warn{color:var(--bad)}
 /* now playing */
-body.np-shown:not(.game-open) #media,body.np-clear #media{display:none}
+body.np-shown:not(.game-open) #media{display:none}
 .tinted{background:linear-gradient(105deg,color-mix(in srgb,var(--tint,var(--panel)) 55%,var(--panel)),color-mix(in srgb,var(--tint,var(--panel)) 14%,var(--panel)) 80%)}
 .np{flex:1;min-height:0;display:flex;align-items:center;gap:min(5cqw,48px)}
 .cover{height:100%;max-width:44cqw;aspect-ratio:1;flex:none;display:grid;place-items:center}
@@ -108,15 +108,18 @@ body.wall{--dim:#bcc3c8;--line:#ffffff24;--track:#ffffff24;background:linear-gra
 body.wall-clear{background:linear-gradient(#0008,#0000 90px),linear-gradient(#0002,#0002),var(--wall) center/100% 100% no-repeat #0d0f11}
 .wall .panel{background:color-mix(in srgb,var(--panel) var(--solid,72%),transparent)}
 .wall .panel.tinted{background:linear-gradient(105deg,color-mix(in srgb,color-mix(in srgb,var(--tint,var(--panel)) 55%,var(--panel)) var(--solid,72%),transparent),color-mix(in srgb,var(--panel) var(--solid,72%),transparent) 80%)}
-.wall .panel.playing,.wall.game-open .is-mixer{background:var(--panel)}
+.wall .panel.playing,.wall.mix-open .is-mixer{background:var(--panel)}
 .wall-clear header,.wall-clear .panel:not(.playing){text-shadow:0 1px 3px #000c}.wall-clear .panel svg{filter:none}
 /* game */
 .launch{display:flex;flex-wrap:wrap;gap:10px;margin:auto 0}.launch button{font-size:18px;padding:7px 16px}.launch .hint{margin:0;flex-basis:100%}
-body:not(.arranging) .panel.playing{grid-area:1/1/span var(--game-h,12)/span var(--game-w,14)!important;z-index:2;padding:0}
+#volume,#close-game{display:none}
+#game{display:flex;align-items:baseline;gap:22px;white-space:nowrap;overflow:hidden;min-width:0}#game b{font-weight:400;font-size:19px}#game span{color:var(--dim)}
+body.game-open:not(.arranging){& #grid{padding:8px 0 0;overflow:hidden}& .panel:not(.playing){visibility:hidden}& .panel.playing{grid-area:1/1/span 12/span 24!important;padding:0;border-radius:0}
+& #date,& #mode,& #backdrop,& #undo,& #arrange{display:none}& #volume:not([hidden]),& #close-game{display:block}
+& header{gap:26px}& #media{position:static;transform:none;margin:0 auto;max-width:none;min-width:200px;flex:0 1 auto}& nav{margin-left:0;flex:none}}
+body.game-open.mix-open:not(.arranging) .is-mixer{visibility:visible;grid-area:1/15/span 4/span 10!important;z-index:3;margin:0 10px;border:1px solid var(--line);box-shadow:0 8px 30px #000a}
+body.game-open:not(.arranging) header:not(:has(#media:not([hidden]))) nav{margin-left:auto}
 .playing>h2{display:none}
-.strip{display:flex;align-items:center;gap:22px;padding:8px 10px 8px 18px;white-space:nowrap;flex:none}.strip b{font-weight:400;font-size:19px}.strip span{color:var(--dim)}.strip button{margin-left:auto}
-.waiting{padding:0 24px;max-width:46ch}div.waiting{margin:auto 0}
-body.game-open.mix-low:not(.arranging) .is-mixer{grid-area:var(--mix)!important;z-index:3}
 /* mixer */
 .desk{flex:1;min-height:0;display:flex;gap:4px;overflow-x:auto;overflow-y:hidden}
 .chan{flex:1 1 0;min-width:78px;max-width:150px;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;justify-items:center;gap:6px}
