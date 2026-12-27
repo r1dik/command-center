@@ -84,7 +84,8 @@ func baseTools() []obj {
 		{"name": "undo", "annotations": rw, "description": "Undo the last panel change (up to 30, until the app closes).", "inputSchema": schema(obj{})},
 		{"name": "set_accent", "annotations": rw, "description": "Change the accent color.", "inputSchema": schema(obj{"color": str("Hex color such as #338ced")}, "color")},
 		{"name": "set_background", "annotations": rw, "description": "Choose the background behind the panels: a still of the wallpaper on that screen, blurred or clear, or off.",
-			"inputSchema": schema(obj{"style": obj{"type": "string", "enum": []string{"off", "blur", "clear"}}, "solid": num("How solid the panels are, 1-100. Leave out to keep it.")}, "style")},
+			"inputSchema": schema(obj{"style": obj{"type": "string", "enum": []string{"off", "blur", "clear"}}, "solid": num("How solid the panels are, 1-100. Leave out to keep it."),
+				"from": str("wallpaper to follow this screen, wallpaper:<screen> for another screen's (screens are listed under saved in wallpaperNote, such as wallpaper:Monitor1), or picture for the user's own. Leave out to keep it.")}, "style")},
 		{"name": "set_service", "annotations": rw, "description": "Watch a service, or change the address of one already watched. Only checks that it answers.",
 			"inputSchema": schema(obj{"name": str("Name to show"), "url": str("http://host:port or tcp://host:port")}, "name", "url")},
 		{"name": "remove_service", "annotations": rm, "description": "Stop watching a service.", "inputSchema": schema(obj{"name": str("Service name")}, "name")},
@@ -224,11 +225,18 @@ func (a *App) callTool(name string, args json.RawMessage) (string, error) {
 		})
 	case "set_background":
 		var bg struct {
-			Style string
-			Solid int
+			Style, From string
+			Solid       int
 		}
 		json.Unmarshal(args, &bg)
-		err := a.changeConfig(func(c *Config) error { return setBackground(c, bg.Style, bg.Solid) })
+		err := a.changeConfig(func(c *Config) error {
+			if bg.From != "" {
+				if err := setBackgroundFrom(c, bg.From); err != nil {
+					return err
+				}
+			}
+			return setBackground(c, bg.Style, bg.Solid)
+		})
 		wake(a.wallWake)
 		return "Background: " + bg.Style, err
 	case "set_service":

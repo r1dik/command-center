@@ -224,29 +224,30 @@ func (a *App) serveEvents(w http.ResponseWriter, r *http.Request) {
 }
 
 type settings struct {
-	GameMode       string    `json:"gameMode"`
-	OffVCache      bool      `json:"keepOffVCache"`
-	SoftRender     bool      `json:"keepOffGPU"`
-	Startup        bool      `json:"startup"`
-	LHMURL         string    `json:"lhmUrl"`
-	AgentURL       string    `json:"agentUrl"`
-	AgentToken     string    `json:"agentToken,omitempty"` // write-only
-	HasToken       bool      `json:"hasToken"`
-	TrackerURL     string    `json:"trackerUrl"`
-	TrackerKey     string    `json:"trackerKey,omitempty"` // write-only
-	HasTracker     bool      `json:"hasTrackerKey"`
-	Background     string    `json:"background"`
-	BackgroundFrom string    `json:"backgroundFrom"`
-	SolidBlur      int       `json:"solidBlur"`
-	SolidClear     int       `json:"solidClear"`
-	Services       []Service `json:"services"`
-	Games          []Game    `json:"games"`
+	GameMode       string            `json:"gameMode"`
+	OffVCache      bool              `json:"keepOffVCache"`
+	SoftRender     bool              `json:"keepOffGPU"`
+	Startup        bool              `json:"startup"`
+	LHMURL         string            `json:"lhmUrl"`
+	AgentURL       string            `json:"agentUrl"`
+	AgentToken     string            `json:"agentToken,omitempty"` // write-only
+	HasToken       bool              `json:"hasToken"`
+	TrackerURL     string            `json:"trackerUrl"`
+	TrackerKey     string            `json:"trackerKey,omitempty"` // write-only
+	HasTracker     bool              `json:"hasTrackerKey"`
+	Background     string            `json:"background"`
+	BackgroundFrom string            `json:"backgroundFrom"`
+	Wallpapers     []wallpaperChoice `json:"wallpapers,omitempty"` // read-only
+	SolidBlur      int               `json:"solidBlur"`
+	SolidClear     int               `json:"solidClear"`
+	Services       []Service         `json:"services"`
+	Games          []Game            `json:"games"`
 }
 
 func (a *App) getSettings(w http.ResponseWriter, r *http.Request) {
 	c := a.config()
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(settings{c.GameMode, c.OffVCache, c.SoftRender, startsWithWindows(), c.LHMURL, c.AgentURL, "", c.AgentToken != "", c.TrackerURL, "", len(c.TrackerKey) > 0, c.Background, c.BackgroundFrom, c.SolidBlur, c.SolidClear, c.Services, c.Games})
+	json.NewEncoder(w).Encode(settings{c.GameMode, c.OffVCache, c.SoftRender, startsWithWindows(), c.LHMURL, c.AgentURL, "", c.AgentToken != "", c.TrackerURL, "", len(c.TrackerKey) > 0, c.Background, c.BackgroundFrom, wallpaperChoices(), c.SolidBlur, c.SolidClear, c.Services, c.Games})
 }
 
 func (a *App) postSettings(r *http.Request) (any, error) {
@@ -308,10 +309,9 @@ func (a *App) postSettings(r *http.Request) (any, error) {
 		if err := setBackground(c, s.Background, 0); err != nil {
 			return err
 		}
-		if s.BackgroundFrom != "wallpaper" && s.BackgroundFrom != "picture" {
-			return errors.New("the background comes from the wallpaper or a picture")
+		if err := setBackgroundFrom(c, s.BackgroundFrom); err != nil {
+			return err
 		}
-		c.BackgroundFrom = s.BackgroundFrom
 		if trackerKey != nil {
 			c.TrackerKey = trackerKey
 		} else if s.TrackerURL != c.TrackerURL {

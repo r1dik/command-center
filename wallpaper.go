@@ -224,6 +224,7 @@ func (a *App) setWallpaper(w *Wallpaper, f wallpaperFile, note string) {
 
 // wallpaperFinder keeps what is known between looks.
 type wallpaperFinder struct {
+	choice    string
 	saved     time.Time // when Wallpaper Engine last saved its settings
 	file, how string
 	trace     string // how the search went, for finding out why it failed
@@ -234,20 +235,24 @@ type wallpaperFinder struct {
 	photoAt             time.Time
 	photoLook           [48]int
 	photoTrace          string
+
+	sceneOf, sceneID, sceneTrace string // the still made from a scene's own artwork
+	scene                        []byte
 }
 
 func (f *wallpaperFinder) forget() {
 	*f = wallpaperFinder{photos: f.photos, triedPhotos: f.triedPhotos}
 }
 
-func (f *wallpaperFinder) readSettings() {
+// choice is a screen's name in Wallpaper Engine's settings when the user picked one, or empty to work it out.
+func (f *wallpaperFinder) readSettings(choice string) {
 	path, looked := wallpaperEngineConfig()
 	if path == "" {
 		f.file, f.trace = "", "Wallpaper Engine's settings weren't found; looked in "+strings.Join(looked, ", ")
 		return
 	}
 	st, err := os.Stat(path)
-	if err != nil || st.ModTime().Equal(f.saved) {
+	if err != nil || (st.ModTime().Equal(f.saved) && choice == f.choice) {
 		return
 	}
 	b, err := os.ReadFile(path)
@@ -260,9 +265,12 @@ func (f *wallpaperFinder) readSettings() {
 		f.trace = "can't understand " + path + ": " + err.Error() // perhaps half written; look again
 		return
 	}
-	f.saved = st.ModTime()
+	f.saved, f.choice = st.ModTime(), choice
 	s := thisScreen()
-	file, how := pickWallpaper(saved, s)
+	file, how := saved[choice], "your choice"
+	if file == "" {
+		file, how = pickWallpaper(saved, s)
+	}
 	if file != f.file {
 		f.photo, f.photoAt, f.photoLook = nil, time.Time{}, [48]int{}
 	}
@@ -320,8 +328,64 @@ func (f *wallpaperFinder) takePhoto(gaming bool) {
 	}
 }
 
-func (f *wallpaperFinder) find(gaming bool) (*Wallpaper, wallpaperFile, string) {
-	f.readSettings()
+// readScene makes the still once for each wallpaper, also when its file changes.
+func (f *wallpaperFinder) readScene(preview string) {
+	file := filepath.FromSlash(f.file)
+	st, err := os.Stat(file)
+	if err != nil || strings.ToLower(filepath.Ext(file)) != ".pkg" {
+		f.scene, f.sceneOf, f.sceneTrace = nil, "", "not a scene file"
+		return
+	}
+	of := pictureID(file, st.ModTime().String())
+	if of == f.sceneOf {
+		return
+	}
+	defer debug.FreeOSMemory()
+	f.sceneOf, f.sceneID = of, pictureID("scene", of)
+	if f.scene, f.sceneTrace, err = scenePicture(file, preview); err != nil {
+		f.sceneTrace = err.Error()
+	}
+}
+
+// wallpaperChoices lists what's on each screen, to pick from in Settings.
+func wallpaperChoices() []wallpaperChoice {
+	out := []wallpaperChoice{}
+	path, _ := wallpaperEngineConfig()
+	if path == "" {
+		return out
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return out
+	}
+	saved, _ := savedWallpapers(b)
+	for k, file := range saved {
+		title, _, _ := describe(file)
+		if title == "" {
+			title = k
+		}
+		out = append(out, wallpaperChoice{k, title})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
+	return out
+}
+
+type wallpaperChoice struct {
+	Key   string `json:"key"`
+	Title string `json:"title"`
+}
+
+// setBackgroundFrom takes "wallpaper", "wallpaper:<screen>" or "picture".
+func setBackgroundFrom(c *Config, from string) error {
+	if from != "picture" && from != "wallpaper" && !strings.HasPrefix(from, "wallpaper:") || len(from) > 500 || hasControl(from) {
+		return errors.New("the background comes from the wallpaper or a picture")
+	}
+	c.BackgroundFrom = from
+	return nil
+}
+
+func (f *wallpaperFinder) find(gaming bool, choice string) (*Wallpaper, wallpaperFile, string) {
+	f.readSettings(choice)
 	title, video, preview := "", "", ""
 	if f.file != "" {
 		title, video, preview = describe(f.file)
@@ -329,10 +393,16 @@ func (f *wallpaperFinder) find(gaming bool) (*Wallpaper, wallpaperFile, string) 
 	if video != "" {
 		return &Wallpaper{ID: pictureID(video), Kind: "video", Title: title, From: "video"}, wallpaperFile{path: video, preview: preview}, f.trace
 	}
+	if f.file != "" {
+		f.readScene(preview)
+	}
 	f.takePhoto(gaming)
-	note := fmt.Sprintf("%s; title: %q; preview: %q; photo: %s", f.trace, title, preview, f.photoTrace)
+	note := fmt.Sprintf("%s; title: %q; preview: %q; photo: %s; artwork: %s", f.trace, title, preview, f.photoTrace, f.sceneTrace)
 	if f.photo != nil {
 		return &Wallpaper{ID: f.photoID, Kind: "image", Title: title, From: "photo of the live wallpaper"}, wallpaperFile{photo: f.photo}, note
+	}
+	if f.scene != nil && f.file != "" {
+		return &Wallpaper{ID: f.sceneID, Kind: "image", Title: title, From: "artwork"}, wallpaperFile{photo: f.scene}, note
 	}
 	if preview != "" {
 		return &Wallpaper{ID: pictureID(preview), Kind: "image", Title: title, From: "preview"}, wallpaperFile{path: preview}, note
@@ -357,7 +427,8 @@ func (a *App) wallpaperLoop() {
 				a.setWallpaper(nil, wallpaperFile{}, "no picture chosen yet")
 			}
 		default:
-			a.setWallpaper(f.find(gaming))
+			_, choice, _ := strings.Cut(cfg.BackgroundFrom, ":")
+			a.setWallpaper(f.find(gaming, choice))
 		}
 		pause := 20 * time.Second
 		if gaming {

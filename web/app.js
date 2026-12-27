@@ -411,7 +411,7 @@ function backdrop(style = layout.background, solid = style === "clear" ? layout.
     const W = Math.round(innerWidth * devicePixelRatio), H = Math.round(innerHeight * devicePixelRatio);
     // Work small and scale up when blurring: the result is the same and it's instant. A small
     // preview gets a light blur even in the clear style, or its pixels would show.
-    const small = sw < 1000, blur = style === "blur" ? 7 : small ? 2 : 0, cw = blur ? 480 : W, ch = Math.round(cw * H / W);
+    const small = sw < 1000, blur = style === "blur" ? 7 : small ? 1 : 0, cw = style === "blur" ? 480 : small ? 1280 : W, ch = Math.round(cw * H / W);
     const c = document.createElement("canvas"), x = c.getContext("2d"), k = Math.max(cw / sw, ch / sh) * (blur ? 1.08 : 1); c.width = cw; c.height = ch;
     if (blur) x.filter = `blur(${blur}px)`;
     x.imageSmoothingQuality = "high"; x.drawImage(src, (cw - sw * k) / 2, (ch - sh * k) / 2, sw * k, sh * k);
@@ -475,7 +475,10 @@ $("#own").onchange = attempt(async () => {
 });
 $("#open-settings").onclick = attempt(async () => {
   const s = await (await fetch("/api/settings")).json();
+  for (const o of F.backgroundFrom.querySelectorAll("[data-screen]")) o.remove();
+  for (const w of s.wallpapers || []) { const o = el("option", "", w.title); o.value = "wallpaper:" + w.key; o.dataset.screen = ""; F.backgroundFrom.add(o, F.backgroundFrom.options.length - 1); }
   for (const k of ["gameMode", "lhmUrl", "agentUrl", "trackerUrl", "background", "backgroundFrom"]) F[k].value = s[k];
+  if (!F.backgroundFrom.value) F.backgroundFrom.value = "wallpaper";
   for (const k of ["startup", "keepOffGPU", "keepOffVCache"]) F[k].checked = s[k];
   F.games.value = (s.games || []).map(x => `${x.name} | ${x.exes.join(", ")} | ${x.url}`).join("\n"); F.agentToken.value = ""; F.agentToken.placeholder = s.hasToken ? "Saved. Leave empty to keep it" : "";
   F.trackerKey.value = ""; F.trackerKey.placeholder = s.hasTrackerKey ? "Saved. Leave empty to keep it" : "";
