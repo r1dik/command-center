@@ -63,6 +63,7 @@ type Config struct {
 	BackgroundFrom string    `json:"backgroundFrom"` // wallpaper or picture
 	SolidBlur      int       `json:"solidBlur"`      // how solid panels are, in percent, for each style
 	SolidClear     int       `json:"solidClear"`
+	AlwaysMuted    []string  `json:"alwaysMuted,omitempty"` // programs kept muted and off the mixer, by slider id
 	TrackerURL     string    `json:"trackerUrl,omitempty"`
 	TrackerKey     []byte    `json:"trackerKey,omitempty"` // encrypted by Windows for this user account
 	Services       []Service `json:"services"`

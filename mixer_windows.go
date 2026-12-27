@@ -142,7 +142,7 @@ func overall(devices *com) *com {
 	return v
 }
 
-func readMixer(devices *com, games []Game, programs bool) []Channel {
+func readMixer(devices *com, games []Game, muted []string, programs bool) []Channel {
 	v := overall(devices)
 	if v == nil {
 		return []Channel{}
@@ -156,6 +156,11 @@ func readMixer(devices *com, games []Game, programs bool) []Channel {
 	eachStream(devices, func(exe string, active bool, vol *com) {
 		seen = append(seen, soundSeen{exe, vol.float(4), vol.yes(6), active})
 	})
+	seen, mute := keepMuted(seen, muted)
+	yes := true
+	for _, id := range mute {
+		setSound(devices, mixerOrder{ID: id, Muted: &yes})
+	}
 	return append(out, channels(seen, games)...)
 }
 
@@ -187,7 +192,8 @@ func setSound(devices *com, o mixerOrder) {
 	})
 }
 
-// mixerLoop owns the sound objects, on one thread, and only looks while a mixer panel exists.
+// mixerLoop owns the sound objects, on one thread, and only looks while there is a
+// mixer panel or something to keep muted.
 func mixerLoop(a *App) {
 	runtime.LockOSThread()
 	devices := openSound()
@@ -198,13 +204,13 @@ func mixerLoop(a *App) {
 	heard := map[string]time.Time{}
 	for {
 		pause := 5 * time.Second
-		if a.hasPanel("mixer") {
+		if cfg := a.config(); a.hasPanel("mixer") || len(cfg.AlwaysMuted) > 0 {
 			done := func() {}
 			if !tried {
 				tried = true
 				programs, done = firstTry("mixer-first-run")
 			}
-			list := readMixer(devices, a.config().Games, programs)
+			list := readMixer(devices, cfg.Games, cfg.AlwaysMuted, programs)
 			markRecent(list, heard, time.Now())
 			a.setMixer(list)
 			done()

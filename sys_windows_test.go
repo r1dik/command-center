@@ -153,7 +153,7 @@ func TestMixer(t *testing.T) {
 	if d == nil {
 		t.Skip("no sound service here")
 	}
-	if len(readMixer(d, nil, true)) == 0 {
+	if len(readMixer(d, nil, nil, true)) == 0 {
 		t.Skip("no sound output here")
 	}
 	wav := filepath.Join(os.TempDir(), "hum.wav")
@@ -203,24 +203,24 @@ func TestMixer(t *testing.T) {
 	me := strings.ToLower(filepath.Base(os.Args[0]))
 	v := 60
 	setSound(d, mixerOrder{ID: me, Volume: &v})
-	for _, c := range readMixer(d, nil, true) {
+	for _, c := range readMixer(d, nil, nil, true) {
 		if c.ID == me && c.Volume == v {
 			return
 		}
 	}
-	t.Errorf("no slider for this program: %+v", readMixer(d, nil, true))
+	t.Errorf("no slider for this program: %+v", readMixer(d, nil, nil, true))
 }
 
 func testOverall(t *testing.T, d *com) {
 	for _, v := range []int{35, 80} {
 		setSound(d, mixerOrder{Volume: &v})
-		if c := readMixer(d, nil, true)[0]; c.Volume != v {
+		if c := readMixer(d, nil, nil, true)[0]; c.Volume != v {
 			t.Errorf("overall: set %d, got %+v", v, c)
 		}
 	}
 	for _, m := range []bool{true, false} {
 		setSound(d, mixerOrder{Muted: &m})
-		if c := readMixer(d, nil, true)[0]; c.Muted != m {
+		if c := readMixer(d, nil, nil, true)[0]; c.Muted != m {
 			t.Errorf("overall: mute %v, got %+v", m, c)
 		}
 	}

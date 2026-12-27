@@ -725,3 +725,23 @@ func TestBackground(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestAlwaysMuted(t *testing.T) {
+	a, s := testApp(t)
+	if _, err := a.callTool("set_always_muted", json.RawMessage(`{"programs":["Wallpaper32.exe","noisy.exe","NOISY.exe"]}`)); err != nil || len(a.cfg.AlwaysMuted) != 2 || a.cfg.AlwaysMuted[0] != "wallpaper64.exe" {
+		t.Fatal(err, a.cfg.AlwaysMuted)
+	}
+	rest, mute := keepMuted([]soundSeen{{exe: "wallpaper64.exe"}, {exe: "noisy.exe", muted: true}, {exe: "song.exe"}, {}}, a.cfg.AlwaysMuted)
+	if len(rest) != 2 || rest[0].exe != "song.exe" || len(mute) != 1 || mute[0] != "wallpaper64.exe" {
+		t.Error(rest, mute)
+	}
+	for _, bad := range []string{`{"programs":[""]}`, `{"programs":["system"]}`, `{}`} {
+		if _, err := a.callTool("set_always_muted", json.RawMessage(bad)); err == nil {
+			t.Error("accepted", bad)
+		}
+	}
+	h := map[string]string{"Cookie": cookieName + "=" + a.cfg.UIToken}
+	if _, m := do(t, "GET", s.URL+"/api/settings", "", h); !strings.Contains(m, `{"id":"wallpaper64.exe","name":"Wallpaper Engine"}`) {
+		t.Error(m)
+	}
+}

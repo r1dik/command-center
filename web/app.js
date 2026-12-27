@@ -474,6 +474,9 @@ $("#open-settings").onclick = attempt(async () => {
   for (const o of F.backgroundFrom.querySelectorAll("[data-screen]")) o.remove();
   for (const w of s.wallpapers || []) { const o = el("option", "", w.title); o.value = "wallpaper:" + w.key; o.dataset.screen = ""; F.backgroundFrom.add(o, F.backgroundFrom.options.length - 1); }
   for (const k of ["gameMode", "lhmUrl", "agentUrl", "trackerUrl", "background", "backgroundFrom"]) F[k].value = s[k];
+  const quiet = s.alwaysMuted || [], sounds = [...quiet, ...(state?.mixer || []).filter(c => c.id && c.id !== "system" && !quiet.some(q => q.id === c.id))].sort((a, b) => a.name.localeCompare(b.name));
+  $("#muted div").replaceChildren(...sounds.map(c => { const l = el("label", "check"), i = el("input"); i.type = "checkbox"; i.value = c.id; i.checked = quiet.some(q => q.id === c.id); l.append(i, " " + c.name); return l; }));
+  if (!sounds.length) $("#muted div").append(el("p", "hint", "Programs show up here once they've made a sound."));
   if (!F.backgroundFrom.value) F.backgroundFrom.value = "wallpaper";
   for (const k of ["startup", "keepOffGPU", "keepOffVCache"]) F[k].checked = s[k];
   F.games.value = (s.games || []).map(x => `${x.name} | ${x.exes.join(", ")} | ${x.url}`).join("\n"); F.agentToken.value = ""; F.agentToken.placeholder = s.hasToken ? "Saved. Leave empty to keep it" : "";
@@ -486,6 +489,7 @@ $("#save").onclick = async () => {
   s.games = F.games.value.split("\n").filter(l => l.trim()).map(l => { const [name = "", exes = "", ...u] = l.split("|"); return { name: name.trim(), exes: exes.split(",").map(x => x.trim()).filter(Boolean), url: u.join("|").trim() }; });
   for (const k of ["gameMode", "lhmUrl", "agentUrl", "agentToken", "trackerUrl", "trackerKey", "background", "backgroundFrom"]) s[k] = F[k].value.trim();
   for (const k of ["startup", "keepOffGPU", "keepOffVCache"]) s[k] = F[k].checked;
+  s.alwaysMuted = [...document.querySelectorAll("#muted input:checked")].map(i => ({ id: i.value }));
   s.solidBlur = solids.blur; s.solidClear = solids.clear;
   try { await post("/api/settings", s); $("#settings").close(); toast("Settings saved"); } catch (e) { $("#form-error").textContent = e.message; }
 };

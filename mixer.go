@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -145,6 +146,49 @@ func firstTry(name string) (ok bool, done func()) {
 	}
 	os.WriteFile(path, []byte(version), 0o600)
 	return true, func() { os.Remove(path) }
+}
+
+// keepMuted takes the always muted programs off the list and says which of them need muting.
+func keepMuted(seen []soundSeen, muted []string) (rest []soundSeen, mute []string) {
+	for _, s := range seen {
+		id := soundID(s.exe)
+		if !slices.Contains(muted, id) {
+			rest = append(rest, s)
+		} else if !s.muted && !slices.Contains(mute, id) {
+			mute = append(mute, id)
+		}
+	}
+	return rest, mute
+}
+
+func setAlwaysMuted(c *Config, programs []string) error {
+	out := []string{}
+	for _, p := range programs {
+		if p = soundID(strings.TrimSpace(p)); p == "system" || len(p) > 200 || hasControl(p) || !strings.HasSuffix(p, ".exe") {
+			return errors.New("name programs by their file, such as player.exe")
+		} else if !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	if len(out) > 40 {
+		return errors.New("too many muted programs")
+	}
+	c.AlwaysMuted = out
+	return nil
+}
+
+type mutedProgram struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+func mutedPrograms(c Config) []mutedProgram {
+	out := []mutedProgram{}
+	for _, id := range c.AlwaysMuted {
+		name, _ := programName(id, c.Games)
+		out = append(out, mutedProgram{id, name})
+	}
+	return out
 }
 
 func (a *App) setMixer(c []Channel) {

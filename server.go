@@ -240,6 +240,7 @@ type settings struct {
 	Wallpapers     []wallpaperChoice `json:"wallpapers,omitempty"` // read-only
 	SolidBlur      int               `json:"solidBlur"`
 	SolidClear     int               `json:"solidClear"`
+	AlwaysMuted    []mutedProgram    `json:"alwaysMuted"`
 	Services       []Service         `json:"services"`
 	Games          []Game            `json:"games"`
 }
@@ -247,7 +248,7 @@ type settings struct {
 func (a *App) getSettings(w http.ResponseWriter, r *http.Request) {
 	c := a.config()
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(settings{c.GameMode, c.OffVCache, c.SoftRender, startsWithWindows(), c.LHMURL, c.AgentURL, "", c.AgentToken != "", c.TrackerURL, "", len(c.TrackerKey) > 0, c.Background, c.BackgroundFrom, wallpaperChoices(), c.SolidBlur, c.SolidClear, c.Services, c.Games})
+	json.NewEncoder(w).Encode(settings{c.GameMode, c.OffVCache, c.SoftRender, startsWithWindows(), c.LHMURL, c.AgentURL, "", c.AgentToken != "", c.TrackerURL, "", len(c.TrackerKey) > 0, c.Background, c.BackgroundFrom, wallpaperChoices(), c.SolidBlur, c.SolidClear, mutedPrograms(c), c.Services, c.Games})
 }
 
 func (a *App) postSettings(r *http.Request) (any, error) {
@@ -307,6 +308,13 @@ func (a *App) postSettings(r *http.Request) (any, error) {
 			return err
 		}
 		if err := setBackground(c, s.Background, 0); err != nil {
+			return err
+		}
+		muted := []string{}
+		for _, m := range s.AlwaysMuted {
+			muted = append(muted, m.ID)
+		}
+		if err := setAlwaysMuted(c, muted); err != nil {
 			return err
 		}
 		if err := setBackgroundFrom(c, s.BackgroundFrom); err != nil {

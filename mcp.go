@@ -83,6 +83,8 @@ func baseTools() []obj {
 		{"name": "remove_panel", "annotations": rm, "description": "Remove a panel. undo brings it back.", "inputSchema": schema(obj{"id": str("Panel id")}, "id")},
 		{"name": "undo", "annotations": rw, "description": "Undo the last panel change (up to 30, until the app closes).", "inputSchema": schema(obj{})},
 		{"name": "set_accent", "annotations": rw, "description": "Change the accent color.", "inputSchema": schema(obj{"color": str("Hex color such as #338ced")}, "color")},
+		{"name": "set_always_muted", "annotations": rw, "description": "Set which programs are kept muted at all times and left off the volume mixer. Replaces the list. Unmuting is up to the user.",
+			"inputSchema": schema(obj{"programs": obj{"type": "array", "items": obj{"type": "string"}, "description": "Program files, as in the mixer ids from get_status, such as player.exe"}}, "programs")},
 		{"name": "set_background", "annotations": rw, "description": "Choose the background behind the panels: a still of the wallpaper on that screen, blurred or clear, or off.",
 			"inputSchema": schema(obj{"style": obj{"type": "string", "enum": []string{"off", "blur", "clear"}}, "solid": num("How solid the panels are, 1-100. Leave out to keep it."),
 				"from": str("wallpaper to follow this screen, wallpaper:<screen> for another screen's (screens are listed under saved in wallpaperNote, such as wallpaper:Monitor1), or picture for the user's own. Leave out to keep it.")}, "style")},
@@ -223,6 +225,14 @@ func (a *App) callTool(name string, args json.RawMessage) (string, error) {
 			c.Accent = in.Color
 			return nil
 		})
+	case "set_always_muted":
+		var in struct{ Programs []string }
+		if json.Unmarshal(args, &in) != nil || in.Programs == nil {
+			return "", errors.New("send a list of programs")
+		}
+		err := a.changeConfig(func(c *Config) error { return setAlwaysMuted(c, in.Programs) })
+		wake(a.mixerWake)
+		return "Always muted: " + strings.Join(in.Programs, ", "), err
 	case "set_background":
 		var bg struct {
 			Style, From string
