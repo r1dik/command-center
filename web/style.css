@@ -171,3 +171,6 @@ dialog footer{display:flex;gap:10px}dialog footer span{flex:1}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 #muted{border:1px solid var(--line);border-radius:4px;padding:6px 12px 10px;margin:12px 0}#muted legend{color:var(--dim);padding:0 6px}#muted div{display:grid;grid-template-columns:1fr 1fr;gap:2px 16px}#muted .check{margin:3px 0}
 li:hover:has(.acts) .s,li:has(.acts :focus-visible,.acts .sure) .s{visibility:hidden}
+.meter{position:relative}.sniff{padding:1px 9px;font-size:14px;line-height:1.35;opacity:0;margin-left:auto}.meter p .sniff+span{margin-left:0}.meter:hover .sniff,.sniff:focus-visible,.sniff:disabled,.high .sniff,.full .sniff{opacity:1}
+@container (max-width:430px){.meter .warn{font-size:0;gap:0}}
+@container (max-width:350px){.meter .warn{font-size:14px;gap:5px}.sniff,.high .sniff,.full .sniff{position:absolute;right:0;top:-2px;opacity:0}.meter:hover .sniff,.sniff:focus-visible,.sniff:disabled{opacity:1}.meter:hover .sniff+span{visibility:hidden}}

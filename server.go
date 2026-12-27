@@ -91,6 +91,7 @@ func (a *App) handler(port int) http.Handler {
 	post("/api/layout", a.postLayout)
 	post("/api/undo", func(*http.Request) (any, error) { return nil, a.undoPanels() })
 	post("/api/remove/{id}", func(r *http.Request) (any, error) { return nil, a.removePanel(r.PathValue("id")) })
+	post("/api/sniff/{drive}", func(r *http.Request) (any, error) { return nil, a.sniff(r.PathValue("drive")) })
 	post("/api/start-app/{name}", func(r *http.Request) (any, error) { return nil, a.startApp(r.PathValue("name")) })
 	post("/api/restart/{name}", func(r *http.Request) (any, error) {
 		cfg := a.config()
@@ -237,6 +238,7 @@ type settings struct {
 	SoftRender     bool              `json:"keepOffGPU"`
 	Startup        bool              `json:"startup"`
 	LHMURL         string            `json:"lhmUrl"`
+	Sniffer        string            `json:"sniffer"`
 	AgentURL       string            `json:"agentUrl"`
 	AgentToken     string            `json:"agentToken,omitempty"` // write-only
 	HasToken       bool              `json:"hasToken"`
@@ -256,7 +258,7 @@ type settings struct {
 func (a *App) getSettings(w http.ResponseWriter, r *http.Request) {
 	c := a.config()
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(settings{c.GameMode, c.OffVCache, c.SoftRender, startsWithWindows(), c.LHMURL, c.AgentURL, "", c.AgentToken != "", c.TrackerURL, "", len(c.TrackerKey) > 0, c.Background, c.BackgroundFrom, wallpaperChoices(), c.SolidBlur, c.SolidClear, mutedPrograms(c), c.Services, c.Games})
+	json.NewEncoder(w).Encode(settings{c.GameMode, c.OffVCache, c.SoftRender, startsWithWindows(), c.LHMURL, c.Sniffer, c.AgentURL, "", c.AgentToken != "", c.TrackerURL, "", len(c.TrackerKey) > 0, c.Background, c.BackgroundFrom, wallpaperChoices(), c.SolidBlur, c.SolidClear, mutedPrograms(c), c.Services, c.Games})
 }
 
 func (a *App) postSettings(r *http.Request) (any, error) {
@@ -318,6 +320,11 @@ func (a *App) postSettings(r *http.Request) (any, error) {
 		if err := setBackground(c, s.Background, 0); err != nil {
 			return err
 		}
+		s.Sniffer = strings.Trim(strings.TrimSpace(s.Sniffer), `"`)
+		if err := checkSniffer(s.Sniffer); err != nil {
+			return err
+		}
+		c.Sniffer = s.Sniffer
 		muted := []string{}
 		for _, m := range s.AlwaysMuted {
 			muted = append(muted, m.ID)

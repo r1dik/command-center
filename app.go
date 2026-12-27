@@ -106,6 +106,7 @@ type App struct {
 	updating      sync.Mutex
 	respawn       atomic.Bool
 	starting      sync.Mutex
+	sniffing      sync.Mutex
 	learned       map[string]bool // pages whose app has been looked up; only checkGames uses it
 }
 

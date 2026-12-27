@@ -777,3 +777,34 @@ func TestStartApp(t *testing.T) {
 		t.Error("ports")
 	}
 }
+
+func TestSniffer(t *testing.T) {
+	for p, ok := range map[string]bool{"": true, `D:\My Tools\SpaceSniffer.exe`: true, `D:\x\spacesniffer (1).exe`: true, `D:\x\cmd.exe`: false, `SpaceSniffer.exe`: false, `\\\\pc\\x\\SpaceSniffer.exe`: false, `D:\x\SpaceSniffer.exe" & calc.exe`: false} {
+		if (checkSniffer(p) == nil) != ok {
+			t.Error(p)
+		}
+	}
+	reg := "    D:\\Old Stuff\\SpaceSniffer.exe.FriendlyAppName    REG_SZ    SpaceSniffer\r\n    C:\\a b\\spacesniffer_x64.exe.ApplicationCompany    REG_SZ    x"
+	if m := sniffPath.FindAllString(reg, -1); len(m) != 2 || m[0] != `D:\Old Stuff\SpaceSniffer.exe` || m[1] != `C:\a b\spacesniffer_x64.exe` {
+		t.Errorf("%q", m)
+	}
+	d := t.TempDir()
+	os.MkdirAll(d+"/a/b/c/d/e", 0o700)
+	os.WriteFile(d+"/a/b/c/d/e/SpaceSniffer.exe", nil, 0o600)
+	soon := time.Now().Add(time.Minute)
+	if p := searchSniffer([]string{"", d + "/none", d}, 3, soon); p != "" {
+		t.Error("looked too deep", p)
+	}
+	os.WriteFile(d+"/a/b/SpaceSniffer.exe", nil, 0o600)
+	if p := searchSniffer([]string{d}, 3, soon); filepath.Base(filepath.Dir(p)) != "b" {
+		t.Error("missed it", p)
+	}
+	a, s := testApp(t)
+	a.state.Metrics["disk.c"] = 90
+	h := map[string]string{"Cookie": cookieName + "=" + a.cfg.UIToken, "Origin": s.URL}
+	for _, x := range []string{"z", "cc", "1"} {
+		if c, _ := do(t, "POST", s.URL+"/api/sniff/"+x, "{}", h); c != 400 {
+			t.Error(x, c)
+		}
+	}
+}

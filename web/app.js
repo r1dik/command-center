@@ -101,7 +101,7 @@ const MAKE = {
       const m = st.metrics, ks = p.metrics.flatMap(k => k.endsWith("*") ? Object.keys(m).filter(x => x.startsWith(k.slice(0, -1))).sort() : m[k] == null ? [] : [k]);
       if (ks.join() !== was || !box.firstChild) {
         was = ks.join();
-        box.replaceChildren(...ks.map(k => { const d = el("div", "meter"), t = el("p"), b = el("div", "bar"); b.append(el("i")); t.append(el("span", "", info(k)[0]), el("span")); d.append(t, b); return d; }));
+        box.replaceChildren(...ks.map(k => { const d = el("div", "meter"), t = el("p"), b = el("div", "bar"); b.append(el("i")); t.append(el("span", "", info(k)[0]), el("span")); if (k.startsWith("disk.")) t.lastChild.before(sniffButton(k[5])); d.append(t, b); return d; }));
         if (!ks.length) box.append(el("p", "empty", p.metrics.every(k => k.startsWith("server.")) ? helperText(st) : "No readings yet"));
       }
       ks.forEach((k, i) => {
@@ -168,9 +168,14 @@ const MAKE = {
 };
 const popOut = g => window.open(g.url, "cc_" + g.name.replace(/\W/g, ""), "popup,width=1600,height=1000");
 const size = gb => gb >= 1000 ? (gb / 1024).toFixed(1) + " TB" : fmt(gb) + " GB";
+function sniffButton(drive) {
+  const b = el("button", "sniff", "SpaceSniffer"); b.title = `See what's filling drive ${drive.toUpperCase()}, as administrator`;
+  b.onclick = attempt(async () => { b.disabled = true; b.textContent = "Opening"; try { await post("/api/sniff/" + drive); } finally { b.disabled = false; b.textContent = "SpaceSniffer"; } });
+  return b;
+}
 function warnMark(t) {
   const w = el("span", "warn"), s = svg("svg", { viewBox: "0 0 16 16", "aria-hidden": "true" });
-  s.append(svg("path", { d: "M8 2L15 14H1Z M8 6.5V10 M8 12v.2", fill: "none", stroke: "currentColor", "stroke-width": 1.6, "stroke-linejoin": "round", "stroke-linecap": "round" })); w.append(s, t); return w;
+  s.append(svg("path", { d: "M8 2L15 14H1Z M8 6.5V10 M8 12v.2", fill: "none", stroke: "currentColor", "stroke-width": 1.6, "stroke-linejoin": "round", "stroke-linecap": "round" })); w.append(s, t); w.title = t; return w;
 }
 const helperText = st => st.agent === "off" ? "Run the server helper, then add its address and key in Settings" : st.agent === "ok" ? "No containers" : st.agent;
 function frame(body, p, src, sandbox) { const f = el("iframe"); f.title = p.title || p.id; f.setAttribute("sandbox", sandbox); f.referrerPolicy = "no-referrer"; f.src = src; body.append(f); return f; }
@@ -479,7 +484,7 @@ $("#open-settings").onclick = attempt(async () => {
   const s = await (await fetch("/api/settings")).json();
   for (const o of F.backgroundFrom.querySelectorAll("[data-screen]")) o.remove();
   for (const w of s.wallpapers || []) { const o = el("option", "", w.title); o.value = "wallpaper:" + w.key; o.dataset.screen = ""; F.backgroundFrom.add(o, F.backgroundFrom.options.length - 1); }
-  for (const k of ["gameMode", "lhmUrl", "agentUrl", "trackerUrl", "background", "backgroundFrom"]) F[k].value = s[k];
+  for (const k of ["gameMode", "lhmUrl", "sniffer", "agentUrl", "trackerUrl", "background", "backgroundFrom"]) F[k].value = s[k];
   const quiet = s.alwaysMuted || [], sounds = [...quiet, ...(state?.mixer || []).filter(c => c.id && c.id !== "system" && !quiet.some(q => q.id === c.id))].sort((a, b) => a.name.localeCompare(b.name));
   $("#muted div").replaceChildren(...sounds.map(c => { const l = el("label", "check"), i = el("input"); i.type = "checkbox"; i.value = c.id; i.checked = quiet.some(q => q.id === c.id); l.append(i, " " + c.name); return l; }));
   if (!sounds.length) $("#muted div").append(el("p", "hint", "Programs show up here once they've made a sound."));
@@ -493,7 +498,7 @@ $("#open-settings").onclick = attempt(async () => {
 $("#save").onclick = async () => {
   const s = { services: F.services.value.split("\n").filter(l => l.trim()).map(l => { const i = l.indexOf("|"); return { name: l.slice(0, i < 0 ? l.length : i).trim(), url: i < 0 ? "" : l.slice(i + 1).trim() }; }) };
   s.games = F.games.value.split("\n").filter(l => l.trim()).map(l => { const [name = "", exes = "", ...u] = l.split("|"); return { name: name.trim(), exes: exes.split(",").map(x => x.trim()).filter(Boolean), url: (u[0] || "").trim(), options: u.slice(1).join(" ").trim() }; });
-  for (const k of ["gameMode", "lhmUrl", "agentUrl", "agentToken", "trackerUrl", "trackerKey", "background", "backgroundFrom"]) s[k] = F[k].value.trim();
+  for (const k of ["gameMode", "lhmUrl", "sniffer", "agentUrl", "agentToken", "trackerUrl", "trackerKey", "background", "backgroundFrom"]) s[k] = F[k].value.trim();
   for (const k of ["startup", "keepOffGPU", "keepOffVCache"]) s[k] = F[k].checked;
   s.alwaysMuted = [...document.querySelectorAll("#muted input:checked")].map(i => ({ id: i.value }));
   s.solidBlur = solids.blur; s.solidClear = solids.clear;

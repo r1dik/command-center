@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -345,4 +346,39 @@ func TestLaunch(t *testing.T) {
 		time.Sleep(250 * time.Millisecond)
 	}
 	t.Fatal("it didn't start")
+}
+
+// A stand-in SpaceSniffer notes what it was asked and whether it's running as administrator.
+func TestOpenSniffer(t *testing.T) {
+	if os.Getenv("MEDIA_TEST") == "" {
+		t.Skip("would ask for permission")
+	}
+	d := filepath.Join(t.TempDir(), "My Tools")
+	os.MkdirAll(d, 0o700)
+	src := filepath.Join(d, "main.go")
+	os.WriteFile(src, []byte(`package main
+import ("os";"strings";"path/filepath")
+func main() { e, _ := os.Executable(); _, err := os.Open("\\\\.\\PHYSICALDRIVE0"); a := "no"; if err == nil { a = "admin" }
+os.WriteFile(filepath.Join(filepath.Dir(e), "note"), []byte(strings.Join(os.Args[1:], "|")+" "+a), 0600) }`), 0o600)
+	exe := filepath.Join(d, "SpaceSniffer.exe")
+	if b, err := exec.Command("go", "build", "-o", exe, src).CombinedOutput(); err != nil {
+		t.Fatal(string(b))
+	}
+	if p := searchSniffer([]string{filepath.Dir(d)}, 3, time.Now().Add(time.Minute)); p != exe {
+		t.Error("not found: ", p)
+	}
+	if err := openSniffer(exe, `C:\`); err != nil {
+		t.Fatal(err)
+	}
+	for range 60 {
+		time.Sleep(250 * time.Millisecond)
+		if b, _ := os.ReadFile(filepath.Join(d, "note")); len(b) > 0 {
+			if string(b) != `scan|C:\ admin` {
+				t.Errorf("%s", b)
+			}
+			time.Sleep(500 * time.Millisecond)
+			return
+		}
+	}
+	t.Fatal("it didn't open")
 }

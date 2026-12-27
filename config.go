@@ -58,6 +58,7 @@ type Config struct {
 	OffVCache      bool              `json:"keepOffVCache"`
 	SoftRender     bool              `json:"keepOffGPU"`
 	LHMURL         string            `json:"lhmUrl"`
+	Sniffer        string            `json:"sniffer,omitempty"` // where SpaceSniffer is, found or typed in Settings
 	AgentURL       string            `json:"agentUrl"`
 	AgentToken     string            `json:"agentToken"`
 	Background     string            `json:"background"`     // off, blur or clear
@@ -351,4 +352,9 @@ func place(p *Panel, others []Panel) {
 			}
 		}
 	}
+}
+
+func isFile(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && st.Mode().IsRegular()
 }
