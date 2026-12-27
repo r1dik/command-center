@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"math"
 	"net/http"
+	"reflect"
 	"strings"
 	"time"
 )
@@ -18,6 +20,33 @@ type NowPlaying struct {
 	Next    bool   `json:"next"`
 	Prev    bool   `json:"prev"`
 	Art     string `json:"art,omitempty"` // changes when the cover does
+
+	Album      string  `json:"album,omitempty"`
+	Length     float64 `json:"length"`     // seconds, 0 when the player doesn't say
+	Position   float64 `json:"position"`   // seconds, as of PositionAt
+	PositionAt int64   `json:"positionAt"` // Unix milliseconds
+	CanSeek    bool    `json:"canSeek"`
+	CanShuffle bool    `json:"canShuffle"`
+	Shuffle    bool    `json:"shuffle"`
+	CanRepeat  bool    `json:"canRepeat"`
+	Repeat     int32   `json:"repeat"` // 0 off, 1 this track, 2 the whole list
+
+	Players []Player `json:"players"`
+}
+
+// Player is one app that has something loaded.
+type Player struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Playing bool   `json:"playing"`
+	Shown   bool   `json:"shown"`
+}
+
+// mediaOrder is one button press. Seconds is for seek, Player for use.
+type mediaOrder struct {
+	Do      string  `json:"-"`
+	Seconds float64 `json:"seconds"`
+	Player  string  `json:"player"`
 }
 
 type artwork struct {
@@ -31,14 +60,15 @@ type mediaSeen struct {
 }
 
 // mediaPick follows whichever player started most recently, and stays on it while it's paused
-// unless something else starts.
+// unless something else starts. A player picked by hand stays until something starts.
 type mediaPick struct {
 	last    string
+	pinned  string
 	playing map[string]bool
 }
 
 func (p *mediaPick) choose(found []mediaSeen) int {
-	now, started, current, anyPlaying, anyPaused := map[string]bool{}, -1, -1, -1, -1
+	now, started, current, pinned, anyPlaying, anyPaused := map[string]bool{}, -1, -1, -1, -1, -1
 	for i, f := range found {
 		if f.Playing {
 			now[f.App] = true
@@ -51,6 +81,9 @@ func (p *mediaPick) choose(found []mediaSeen) int {
 		} else {
 			continue
 		}
+		if f.App == p.pinned {
+			pinned = i
+		}
 		if f.App == p.last && (current < 0 || f.Playing) {
 			current = i
 		}
@@ -59,7 +92,9 @@ func (p *mediaPick) choose(found []mediaSeen) int {
 	pick := -1
 	switch {
 	case started >= 0:
-		pick = started
+		pick, p.pinned = started, ""
+	case pinned >= 0:
+		pick = pinned
 	case current >= 0 && (found[current].Playing || anyPlaying < 0):
 		pick = current
 	case anyPlaying >= 0:
@@ -110,7 +145,7 @@ func (a *App) setMedia(n *NowPlaying, key string, art *artwork) {
 	if n != nil {
 		n.Art = a.artID
 	}
-	if (n == nil) == (a.state.Media == nil) && (n == nil || *n == *a.state.Media) {
+	if (n == nil) == (a.state.Media == nil) && (n == nil || reflect.DeepEqual(n, a.state.Media)) {
 		return
 	}
 	a.state.Media = n
@@ -126,16 +161,35 @@ func (a *App) mediaPause() time.Duration {
 	return time.Second
 }
 
-func (a *App) mediaDo(cmd string) error {
-	if cmd != "toggle" && cmd != "next" && cmd != "prev" {
+func (a *App) mediaDo(o mediaOrder) error {
+	switch o.Do {
+	case "toggle", "next", "prev", "shuffle", "repeat", "use":
+	case "seek":
+		if math.IsNaN(o.Seconds) || o.Seconds < 0 || o.Seconds > 7*24*3600 {
+			return errors.New("that isn't a position in the track")
+		}
+	default:
 		return errors.New("unknown control")
 	}
 	select {
-	case a.mediaCmd <- cmd:
+	case a.mediaCmd <- o:
 		return nil
 	case <-time.After(4 * time.Second):
 		return errors.New("the player isn't answering")
 	}
+}
+
+// positionTime turns the time a player last reported its position into Unix milliseconds.
+// Some players leave it empty; then the position counts from when it was first seen.
+func positionTime(ticks int64, pos float64, prev *NowPlaying, now int64) int64 {
+	at := (ticks - 116444736000000000) / 10000
+	if at > now-24*3600*1000 && at < now+5000 {
+		return at
+	}
+	if prev != nil && prev.Position == pos {
+		return prev.PositionAt
+	}
+	return now
 }
 
 func (a *App) serveArt(w http.ResponseWriter, r *http.Request) {

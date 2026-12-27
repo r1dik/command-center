@@ -223,7 +223,7 @@ func TestUpgrade(t *testing.T) {
 	{"id":"load","type":"chart","col":1,"row":7,"w":9,"h":6,"metrics":["gpu.usage"]},{"id":"server","type":"meters","col":15,"row":9,"w":5,"h":4,"metrics":["oldbox.cpu"]},
 	{"id":"containers","type":"containers","col":20,"row":5,"w":5,"h":8},{"id":"gpu-power","type":"chart","col":11,"row":1,"w":4,"h":6,"metrics":["gpu.power"]}]}`), 0o600)
 	c, err := loadConfig()
-	if err != nil || c.UIToken != "u" || c.AgentToken != "keep" || len(c.Services) != 1 || len(c.Games) != 0 || c.Ver != configVer || len(c.Panels) != 10 {
+	if err != nil || c.UIToken != "u" || c.AgentToken != "keep" || len(c.Services) != 1 || len(c.Games) != 0 || c.Ver != configVer || len(c.Panels) != 10 || indexPanel(c.Panels, "now-playing") >= 0 {
 		t.Fatalf("%v %+v", err, c)
 	}
 	for id, want := range map[string][2]int{"games": {10, 7}, "server": {15, 9}, "amp": {10, 10}} {
@@ -452,5 +452,49 @@ func TestMediaPick(t *testing.T) {
 	}
 	if p.choose(nil) != -1 {
 		t.Error("made something up")
+	}
+}
+
+func TestPinnedPlayer(t *testing.T) {
+	p := mediaPick{}
+	both := func(a, b bool) []mediaSeen {
+		return []mediaSeen{{App: "a", Playing: a, Paused: !a}, {App: "b", Playing: b, Paused: !b}}
+	}
+	p.choose(both(true, false))
+	p.pinned = "b"
+	if p.choose(both(true, false)) != 1 || p.choose(both(true, false)) != 1 {
+		t.Error("didn't stay on the player picked by hand")
+	}
+	p.choose(both(false, false))
+	if p.choose(both(true, false)) != 0 || p.pinned != "" {
+		t.Error("didn't follow a player that started")
+	}
+}
+
+func TestPositionTime(t *testing.T) {
+	now := int64(1_798_000_000_000)
+	if got := positionTime((now-3000)*10000+116444736000000000, 5, nil, now); got != now-3000 {
+		t.Error(got)
+	}
+	if positionTime(0, 5, nil, now) != now || positionTime(0, 5, &NowPlaying{Position: 5, PositionAt: 7}, now) != 7 {
+		t.Error("empty times")
+	}
+}
+
+func TestFitBlank(t *testing.T) {
+	left, right := Panel{ID: "l", Col: 1, Row: 1, W: 8, H: 12}, Panel{ID: "r", Col: 20, Row: 1, W: 5, H: 12}
+	p := Panel{ID: "now-playing", Type: "media"}
+	if !fitBlank(&p, []Panel{left, right}) || p.Col != 9 || p.Row != 1 || p.W != 11 || p.H != 7 {
+		t.Errorf("%+v", p)
+	}
+	p = Panel{}
+	if fitBlank(&p, []Panel{{Col: 1, Row: 1, W: 24, H: 12}}) {
+		t.Error("placed on a full page")
+	}
+	a, _ := testApp(t)
+	for _, o := range []mediaOrder{{Do: "seek", Seconds: -1}, {Do: "format"}} {
+		if a.mediaDo(o) == nil {
+			t.Error("accepted", o)
+		}
 	}
 }

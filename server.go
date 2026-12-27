@@ -111,7 +111,14 @@ func (a *App) handler(port int) http.Handler {
 		_, err = connectClaude(append(dirs, store...), exe)
 		return nil, err
 	})
-	post("/api/media/{cmd}", func(r *http.Request) (any, error) { return nil, a.mediaDo(r.PathValue("cmd")) })
+	post("/api/media/{cmd}", func(r *http.Request) (any, error) {
+		var o mediaOrder
+		if json.NewDecoder(r.Body).Decode(&o) != nil {
+			return nil, errors.New("couldn't read that")
+		}
+		o.Do = r.PathValue("cmd")
+		return nil, a.mediaDo(o)
+	})
 	post("/api/update", func(r *http.Request) (any, error) { return nil, a.update(r.Context()) })
 	ui.HandleFunc("GET /api/art/{id}", a.serveArt)
 	post("/api/quit", func(*http.Request) (any, error) {

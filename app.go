@@ -63,6 +63,7 @@ type State struct {
 	Media      *NowPlaying        `json:"media,omitempty"`
 	Update     *UpdateState       `json:"update,omitempty"`
 	Version    string             `json:"version"`
+	Helper     string             `json:"helperVersion,omitempty"`
 	Gaming     bool               `json:"gaming"`
 	Interval   int                `json:"interval"`
 }
@@ -84,7 +85,7 @@ type App struct {
 	quit    chan struct{}
 	once    sync.Once
 
-	mediaCmd   chan string
+	mediaCmd   chan mediaOrder
 	art        artwork
 	artID      string
 	artProblem atomic.Value // why the last cover didn't load, for the test
@@ -97,7 +98,7 @@ type App struct {
 
 func newApp(cfg *Config, demo bool) *App {
 	return &App{cfg: cfg, demo: demo, history: map[string][]Point{}, subs: map[chan []byte]struct{}{},
-		quit: make(chan struct{}), mediaCmd: make(chan string), state: State{Agent: "off", Metrics: map[string]float64{}, Services: []ServiceState{}, Containers: []Container{}, Games: []GameState{}, Servers: []GameServer{}}}
+		quit: make(chan struct{}), mediaCmd: make(chan mediaOrder), state: State{Agent: "off", Metrics: map[string]float64{}, Services: []ServiceState{}, Containers: []Container{}, Games: []GameState{}, Servers: []GameServer{}}}
 }
 
 func (a *App) stop() { a.once.Do(func() { close(a.quit) }) }
@@ -257,7 +258,7 @@ func (a *App) tick(m map[string]float64, gpu string, gaming bool, interval time.
 		a.history[k] = h
 	}
 	a.state.Time, a.state.Metrics, a.state.GPUName = now, m, gpu
-	a.state.Update, a.state.Version = a.updateState(), version
+	a.state.Update, a.state.Version, a.state.Helper = a.updateState(), version, a.helperVersion
 	a.state.Gaming, a.state.Interval = gaming, int(interval/time.Second)
 	if len(a.subs) > 0 {
 		a.send(event("state", a.state))
@@ -284,7 +285,9 @@ func (a *App) probeLoop() {
 		a.mu.Lock()
 		a.state.Services = []ServiceState{{"AMP", "", true, 4, ""}, {"Media tracker", "", true, 7, ""}, {"Dockge", "", true, 5, ""}, {"Homepage", "", false, 0, "no answer"}}
 		a.state.Containers = []Container{{"aiostreams", "running", "Up 3 days", ""}, {"aiometadata", "running", "Up 3 days", ""}, {"tracker", "running", "Up 9 hours", ""}, {"homepage", "exited", "Exited (1) 12 minutes ago", ""}}
-		a.state.Media = &NowPlaying{App: "Spotify", Title: "A song with quite a long title", Artist: "Some artist", Playing: true, Next: true, Prev: true}
+		a.state.Media = &NowPlaying{App: "Spotify", Title: "A song with quite a long title", Artist: "Some artist", Album: "An album", Playing: true, Next: true, Prev: true, Art: "demo",
+			Length: 254, Position: 71, PositionAt: time.Now().UnixMilli(), CanSeek: true, CanShuffle: true, Shuffle: true, CanRepeat: true,
+			Players: []Player{{"a", "Spotify", true, true}, {"b", "YouTube Music", false, false}}}
 		a.latest, a.helperVersion = release{Tag: "v9.0.0"}, "9.0.0"
 		a.state.Agent = "ok"
 		a.state.Servers = []GameServer{{"1", "Survival", "Minecraft", "up", "2 of 20 players", 2, 20}, {"2", "Creative", "Minecraft", "down", "Stopped", 0, 20}, {"3", "Test server", "Minecraft", "busy", "Starting", 0, 10}}

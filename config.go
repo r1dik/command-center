@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	configVer = 3
+	configVer = 4
 	gridCols  = 24
 	gridRows  = 12
 	maxPanels = 40
@@ -162,6 +162,13 @@ func loadConfig() (*Config, error) {
 				c.Panels[i].Metrics[j] = oldServerMetric.ReplaceAllString(m, "server.$1")
 			}
 		}
+		c.Ver = 3
+	}
+	if c.Ver < 4 { // 0.4 added the now playing panel; use blank space if there is enough
+		p := Panel{ID: "now-playing", Type: "media"}
+		if indexPanel(c.Panels, p.ID) < 0 && fitBlank(&p, c.Panels) {
+			c.Panels = append(c.Panels, p)
+		}
 		c.Ver = configVer
 		return c, writeJSON(configPath(), c)
 	}
@@ -234,7 +241,7 @@ func checkPanel(p *Panel) error {
 		if p.Type == "chart" && len(p.Metrics) > 3 {
 			return errors.New("a chart takes at most 3 metrics; add a second chart for more")
 		}
-	case "services", "containers", "clock", "game", "amp":
+	case "services", "containers", "clock", "game", "amp", "media":
 	case "note":
 		if p.Text == "" {
 			return errors.New("a note panel needs text")
@@ -268,6 +275,33 @@ func checkPanel(p *Panel) error {
 
 func overlaps(a, b Panel) bool {
 	return a.Col < b.Col+b.W && b.Col < a.Col+a.W && a.Row < b.Row+b.H && b.Row < a.Row+a.H
+}
+
+// fitBlank gives p the largest blank area on the first screen, up to 11 by 7.
+func fitBlank(p *Panel, others []Panel) bool {
+	best := *p
+	for row := 1; row <= gridRows; row++ {
+		for col := 1; col <= gridCols; col++ {
+			for w := 5; w <= 11 && col+w-1 <= gridCols; w++ {
+				for h := 4; h <= 7 && row+h-1 <= gridRows; h++ {
+					q := *p
+					q.Col, q.Row, q.W, q.H = col, row, w, h
+					if w*h <= best.W*best.H {
+						continue
+					}
+					free := true
+					for _, o := range others {
+						free = free && !overlaps(q, o)
+					}
+					if free {
+						best = q
+					}
+				}
+			}
+		}
+	}
+	*p = best
+	return best.W > 0
 }
 
 // place finds a free spot for p, growing the page downward if it is full.

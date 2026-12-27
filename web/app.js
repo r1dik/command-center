@@ -223,17 +223,21 @@ function render() {
       const node = el("section", "panel"), body = el("div", "body"), tools = el("div", "tools"), rm = el("button", "", "Remove");
       if (p.title) node.append(el("h2", "", p.title));
       rm.onclick = attempt(() => post("/api/remove/" + p.id)); tools.append(rm, el("i")); node.append(body, tools); node.dataset.id = p.id;
-      l?.node.remove(); l = { key, node, update: MAKE[p.type](p, body) }; live.set(p.id, l); $("#grid").append(node);
+      l?.node.remove(); l = { key, node }; l.update = MAKE[p.type](p, body, l); live.set(p.id, l); $("#grid").append(node);
     }
-    put(l.node, p);
+    put(l.node, p); l.node.dataset.covered = p.col <= +document.documentElement.style.getPropertyValue("--game-w") ? "1" : "";
     if (state) l.update(state);
   }
   for (const [id, l] of live) if (!keep.has(id)) { l.node.remove(); live.delete(id); }
 }
 // A game page covers the left 14 columns, then stretches right until it meets a panel.
 function gameWidth() {
+  const w = () => +document.documentElement.style.getPropertyValue("--game-w");
   const next = layout.panels.filter(p => p.type !== "game" && p.row <= 12 && p.col > 14).map(p => p.col);
   document.documentElement.style.setProperty("--game-w", Math.min(25, ...next) - 1);
+  // The small bar steps aside while a now playing panel is on screen and not behind a game page.
+  const shown = layout.panels.filter(p => p.type === "media" && p.row <= 12);
+  document.body.classList.toggle("np-shown", shown.length > 0); document.body.classList.toggle("np-clear", shown.some(p => p.col > w()));
 }
 const put = (n, p) => { n.style.gridArea = `${p.row} / ${p.col} / span ${p.h} / span ${p.w}`; };
 
@@ -270,14 +274,65 @@ $("#full").onclick = () => document.fullscreenElement ? document.exitFullscreen(
 document.addEventListener("fullscreenchange", () => { $("#full").textContent = document.fullscreenElement ? "Exit full screen" : "Full screen"; });
 
 // ---- now playing ----
+const press = (what, body) => attempt(() => post("/api/media/" + what, body));
+const PLAY = "M4 2.5v11L13 8z", PAUSE = "M4 3h3v10H4zM9 3h3v10H9z";
+const by = n => [n.artist, n.app].filter(Boolean).join(" on ");
+const playNow = n => Math.min(n.length || Infinity, n.position + (n.playing ? Math.max(0, Date.now() - n.positionAt) / 1000 : 0));
+const mmss = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
+function setArt(img, n) { const id = n?.art || ""; if (img.dataset.id !== id) { img.dataset.id = id; if (id) img.src = "/api/art/" + id; } img.hidden = !id; }
 function media(n) {
-  $("#media").hidden = !n; if (!n) return;
-  set($("#song"), n.title); set($("#by"), [n.artist, n.app].filter(Boolean).join(" on "));
-  const art = $("#art"); if (art.dataset.id !== (n.art || "")) { art.dataset.id = n.art || ""; if (n.art) art.src = "/api/art/" + n.art; }
-  art.hidden = !n.art; $("#prev").disabled = !n.prev; $("#next").disabled = !n.next;
-  $("#toggle").setAttribute("aria-label", n.playing ? "Pause" : "Play"); $("#toggle path").setAttribute("d", n.playing ? "M4 3h3v10H4zM9 3h3v10H9z" : "M4 2.5v11L13 8z");
+  $("#media").hidden = !n;
+  if (n) {
+    set($("#song"), n.title); set($("#by"), by(n)); setArt($("#art"), n);
+    $("#prev").disabled = !n.prev; $("#next").disabled = !n.next;
+    $("#toggle").setAttribute("aria-label", n.playing ? "Pause" : "Play"); $("#toggle path").setAttribute("d", n.playing ? PAUSE : PLAY);
+  }
+  if (state) state.media = n;
+  for (const l of live.values()) l.media?.(n);
 }
-for (const c of ["prev", "toggle", "next"]) $("#" + c).onclick = attempt(() => post("/api/media/" + c));
+for (const c of ["prev", "toggle", "next"]) $("#" + c).onclick = press(c);
+
+// The cover's strongest color, darkened enough for white text.
+function tintOf(img) {
+  const c = document.createElement("canvas"), x = c.getContext("2d", { willReadFrequently: true }); c.width = c.height = 16; x.drawImage(img, 0, 0, 16, 16);
+  const d = x.getImageData(0, 0, 16, 16).data; let r = 0, g = 0, b = 0, t = 0;
+  for (let i = 0; i < d.length; i += 4) { const hi = Math.max(d[i], d[i + 1], d[i + 2]), w = 4 + hi - Math.min(d[i], d[i + 1], d[i + 2]); r += d[i] * w; g += d[i + 1] * w; b += d[i + 2] * w; t += w; }
+  const k = Math.min(1, 130 / (Math.max(r, g, b) / t || 1)); return `rgb(${[r, g, b].map(v => Math.round(v / t * k)).join(" ")})`;
+}
+function icon(d, label, cls) { const b = el("button", cls), s = svg("svg", { viewBox: "0 0 16 16", "aria-hidden": "true" }); s.append(svg("path", { d })); b.append(s); b.setAttribute("aria-label", label); b.title = label; return b; }
+
+MAKE.media = (p, body, live) => {
+  const idle = el("p", "empty", "Nothing is playing. Start something in Spotify, YouTube or a browser and it shows up here.");
+  const np = el("div", "np"), cover = el("div", "cover"), img = el("img"), text = el("div", "text"), chips = el("div", "chips"), title = el("div", "title"), artist = el("div", "artist"), album = el("div", "album");
+  const seek = el("div", "seek"), bar = el("input"), t0 = el("span"), t1 = el("span"), ctl = el("div", "ctl");
+  img.alt = ""; bar.type = "range"; bar.min = 0; bar.step = 1; bar.setAttribute("aria-label", "Position in the track"); cover.append(img); seek.append(bar, t0, t1);
+  const sh = icon("M10.5 2.5h3v3M13.3 2.7L9.6 6.4M2.5 13.5l4-4M2.5 2.5l11 11M10.5 13.5h3v-3", "Shuffle", "mode"), pv = icon("M13 3v10L6 8zM3 3h2v10H3z", "Previous"), tg = icon(PLAY, "Play", "main"), nx = icon("M3 3v10l7-5zM11 3h2v10h-2z", "Next");
+  const rp = icon("M11 1.5L13.5 4L11 6.5M13.5 4H5A2.5 2.5 0 0 0 2.5 6.500V8M5 14.5L2.5 12L5 9.5M2.5 12H11A2.5 2.5 0 0 0 13.5 9.5V8", "Repeat", "mode");
+  const one = el("i", "one", "1"); rp.append(one);
+  sh.onclick = press("shuffle"); pv.onclick = press("prev"); tg.onclick = press("toggle"); nx.onclick = press("next"); rp.onclick = press("repeat");
+  ctl.append(sh, pv, tg, nx, rp); text.append(chips, title, artist, album, seek, ctl); np.append(cover, text); body.append(idle, np);
+  let n = null, held = false, who = "";
+  const fill = v => { bar.style.setProperty("--p", (n?.length ? 100 * v / n.length : 0) + "%"); set(t0, mmss(v)); };
+  const tick = () => { if (!n || held || !n.length) return; const v = playNow(n); bar.value = v; bar.setAttribute("aria-valuetext", mmss(v)); fill(v); };
+  bar.oninput = () => { held = true; fill(+bar.value); };
+  bar.onchange = attempt(async () => { const v = +bar.value; n.position = v; n.positionAt = Date.now(); try { await post("/api/media/seek", { seconds: v }); } finally { held = false; } });
+  img.onload = () => { try { body.parentNode.style.setProperty("--tint", tintOf(img)); } catch { } };
+  live.media = m => {
+    n = m ? { ...m } : null; idle.hidden = !!n; np.hidden = !n; body.parentNode?.classList.toggle("tinted", !!n?.art); if (!n) return;
+    set(title, n.title); title.title = n.title; set(artist, n.artist); set(album, n.album && n.album !== n.title ? n.album : ""); setArt(img, n); cover.classList.toggle("none", !n.art);
+    const key = JSON.stringify(n.players); if (key !== who) {
+      who = key; const many = n.players.length > 1;
+      chips.replaceChildren(...n.players.map(q => { const b = el(many ? "button" : "span", "chip", q.name); if (many) { b.setAttribute("aria-pressed", q.shown); b.title = q.playing ? "Playing" : "Paused"; b.onclick = press("use", { player: q.id }); } return b; }));
+    }
+    seek.hidden = !n.length; bar.max = Math.max(1, Math.round(n.length)); bar.disabled = !n.canSeek; set(t1, mmss(n.length)); pv.disabled = !n.prev; nx.disabled = !n.next;
+    $("path", tg).setAttribute("d", n.playing ? PAUSE : PLAY); tg.setAttribute("aria-label", tg.title = n.playing ? "Pause" : "Play");
+    sh.hidden = !n.canShuffle; sh.setAttribute("aria-pressed", n.shuffle); rp.hidden = !n.canRepeat; rp.setAttribute("aria-pressed", n.repeat > 0); one.hidden = n.repeat !== 1; rp.title = ["Repeat is off", "Repeating this track", "Repeating the list"][n.repeat] || "Repeat";
+    tick();
+  };
+  live.tick = tick;
+  return st => live.media(st.media);
+};
+setInterval(() => { if (!document.hidden) for (const l of live.values()) if (l.tick && !(document.body.classList.contains("game-open") && l.node.dataset.covered)) l.tick(); }, 1000);
 
 // ---- updates ----
 let updating = false;

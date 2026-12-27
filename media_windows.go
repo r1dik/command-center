@@ -80,6 +80,20 @@ func (o *com) number(method int) int32 {
 	return v
 }
 
+func (o *com) long(method int) int64 {
+	var v int64
+	o.call(method, uintptr(unsafe.Pointer(&v)))
+	return v
+}
+
+// maybe reads a value that a player can leave out.
+func (o *com) maybe(method int, read func(*com)) {
+	if v, err := o.object(method); err == nil {
+		read(v)
+		v.release()
+	}
+}
+
 func (o *com) flag(method int) bool {
 	var v byte
 	return o.call(method, uintptr(unsafe.Pointer(&v))) == nil && v != 0
@@ -155,6 +169,61 @@ func playbackOf(s *com) (status int32, next, prev bool) {
 	return
 }
 
+// details fills in what only the shown player needs: length, position, shuffle and repeat.
+func details(s *com, n, prev *NowPlaying) (start int64) {
+	const second = 1e7 // Windows counts in tenths of a microsecond
+	if info, err := s.object(9); err == nil {
+		if c, err := info.object(6); err == nil {
+			n.CanShuffle, n.CanRepeat, n.CanSeek = c.flag(17), c.flag(18), c.flag(20)
+			c.release()
+		}
+		info.maybe(11, func(v *com) { n.Shuffle = v.flag(6) })
+		info.maybe(9, func(v *com) { n.Repeat = v.number(6) })
+		info.release()
+	}
+	if t, err := s.object(8); err == nil {
+		start = t.long(6)
+		n.Length = max(0, float64(t.long(7)-start)/second)
+		n.Position = max(0, float64(t.long(10)-start)/second)
+		n.PositionAt = positionTime(t.long(11), n.Position, prev, time.Now().UnixMilli())
+		t.release()
+	}
+	return start
+}
+
+// obey carries out one button press on a player.
+func obey(s *com, o mediaOrder) {
+	var op *com
+	var err error
+	switch o.Do {
+	case "toggle":
+		op, err = s.object(20)
+	case "next":
+		op, err = s.object(16)
+	case "prev":
+		op, err = s.object(17)
+	default:
+		var n NowPlaying
+		start := details(s, &n, nil)
+		switch {
+		case o.Do == "seek" && n.CanSeek:
+			op, err = s.object(24, uintptr(start+int64(o.Seconds*1e7)))
+		case o.Do == "shuffle" && n.CanShuffle:
+			on := uintptr(1)
+			if n.Shuffle {
+				on = 0
+			}
+			op, err = s.object(23, on)
+		case o.Do == "repeat" && n.CanRepeat: // off, whole list, this track
+			op, err = s.object(21, map[int32]uintptr{0: 2, 2: 1, 1: 0}[n.Repeat])
+		}
+	}
+	if op != nil && err == nil {
+		var done byte
+		op.wait(unsafe.Pointer(&done))
+	}
+}
+
 func artOf(props *com) (string, []byte, error) {
 	ref, err := props.object(15)
 	if err != nil {
@@ -196,7 +265,11 @@ func mediaLoop(a *App) {
 	}
 	pick := mediaPick{}
 	artFor := ""
-	look := func(cmd string) {
+	var prev *NowPlaying
+	look := func(order mediaOrder) {
+		if order.Do == "use" {
+			pick.pinned = order.Player
+		}
 		list, err := mgr.object(7)
 		if err != nil {
 			return
@@ -220,16 +293,13 @@ func mediaLoop(a *App) {
 		}()
 		i := pick.choose(found)
 		if i < 0 {
-			artFor = ""
+			artFor, prev = "", nil
 			a.setMedia(nil, "", nil)
 			return
 		}
 		s := sessions[i]
-		if m, ok := map[string]int{"toggle": 20, "next": 16, "prev": 17}[cmd]; ok {
-			if op, err := s.object(m); err == nil {
-				var done byte
-				op.wait(unsafe.Pointer(&done))
-			}
+		if order.Do != "" && order.Do != "use" {
+			obey(s, order)
 			return // the next look, a moment later, shows the result
 		}
 		props, err := s.waitObject(7)
@@ -237,7 +307,18 @@ func mediaLoop(a *App) {
 			return
 		}
 		defer props.release()
-		n := &NowPlaying{App: appName(found[i].App), Title: props.text(6), Artist: props.text(9), Playing: found[i].Playing, Next: found[i].Next, Prev: found[i].Prev}
+		n := &NowPlaying{App: appName(found[i].App), Title: props.text(6), Artist: props.text(9), Playing: found[i].Playing, Next: found[i].Next, Prev: found[i].Prev, Album: props.text(10), Players: []Player{}}
+		details(s, n, prev)
+		prev = n
+		for j, f := range found {
+			if f.Playing || f.Paused {
+				name := appName(f.App)
+				if name == "" {
+					name = "Another app"
+				}
+				n.Players = append(n.Players, Player{f.App, name, f.Playing, j == i})
+			}
+		}
 		if n.Artist == "" {
 			n.Artist = props.text(8)
 		}
@@ -258,7 +339,7 @@ func mediaLoop(a *App) {
 		a.setMedia(n, key, &artwork{typ, art})
 	}
 	for {
-		look("")
+		look(mediaOrder{})
 		select {
 		case <-a.quit:
 			return

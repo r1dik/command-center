@@ -95,11 +95,14 @@ func TestNowPlaying(t *testing.T) {
 		a.mu.Unlock()
 		if n != nil && art.typ != "" {
 			t.Logf("%+v, cover %s, %d bytes", *n, art.typ, len(art.data))
-			if n.Title != "Test song" || n.Artist != "Test artist" || !n.Playing || !n.Next || n.Prev || art.typ != "image/png" {
+			if n.Title != "Test song" || n.Artist != "Test artist" || !n.Playing || !n.Next || n.Prev || art.typ != "image/png" ||
+				n.Album != "Test album" || n.Length != 200 || n.Position != 50 || !n.CanSeek || !n.Shuffle || n.Repeat != 2 || len(n.Players) != 1 {
 				t.Error("wrong details")
 			}
-			if err := a.mediaDo("toggle"); err != nil {
-				t.Error(err)
+			for _, o := range []mediaOrder{{Do: "toggle"}, {Do: "seek", Seconds: 90}, {Do: "shuffle"}, {Do: "repeat"}, {Do: "use", Player: "x"}} {
+				if err := a.mediaDo(o); err != nil {
+					t.Error(o, err)
+				}
 			}
 			time.Sleep(2 * time.Second)
 			return

@@ -18,6 +18,15 @@ $asTask = [WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name
 $task = $asTask.MakeGenericMethod([Windows.Storage.StorageFile]).Invoke($null, @([Windows.Storage.StorageFile]::GetFileFromPathAsync($png)))
 $task.Wait()
 $u.Thumbnail = [Windows.Storage.Streams.RandomAccessStreamReference]::CreateFromFile($task.Result)
+$u.MusicProperties.AlbumTitle = 'Test album'
 $u.Update()
+$c.ShuffleEnabled = $true
+$c.AutoRepeatMode = 'List'
+$t = [Windows.Media.SystemMediaTransportControlsTimelineProperties, Windows.Media, ContentType = WindowsRuntime]::new()
+$t.EndTime = $t.MaxSeekTime = [TimeSpan]::FromSeconds(200)
+$t.Position = [TimeSpan]::FromSeconds(50)
+$c.UpdateTimelineProperties($t)
+# Listening for these is what tells Windows the buttons work.
+Register-ObjectEvent $c PlaybackPositionChangeRequested -Action {} -ErrorAction SilentlyContinue | Out-Null
 "player ready"
 Start-Sleep 90
