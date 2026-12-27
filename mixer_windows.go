@@ -3,7 +3,6 @@ package main
 import (
 	"math"
 	"runtime"
-	"strings"
 	"syscall"
 	"time"
 	"unsafe"
@@ -177,10 +176,7 @@ func setSound(devices *com, o mixerOrder) {
 		return
 	}
 	eachStream(devices, func(exe string, _ bool, vol *com) {
-		if exe == "" {
-			exe = "system"
-		}
-		if strings.ToLower(exe) != o.ID {
+		if soundID(exe) != o.ID {
 			return
 		}
 		if o.Volume != nil {
@@ -199,6 +195,7 @@ func mixerLoop(a *App) {
 		return
 	}
 	programs, tried := true, false
+	heard := map[string]time.Time{}
 	for {
 		pause := 5 * time.Second
 		if a.hasPanel("mixer") {
@@ -207,7 +204,9 @@ func mixerLoop(a *App) {
 				tried = true
 				programs, done = firstTry("mixer-first-run")
 			}
-			a.setMixer(readMixer(devices, a.config().Games, programs))
+			list := readMixer(devices, a.config().Games, programs)
+			markRecent(list, heard, time.Now())
+			a.setMixer(list)
 			done()
 			pause = a.mediaPause()
 		}
@@ -216,6 +215,7 @@ func mixerLoop(a *App) {
 			return
 		case o := <-a.mixerCmd:
 			setSound(devices, o)
+			heard[o.ID] = time.Now()
 		case <-a.mixerWake:
 		case <-time.After(pause):
 		}

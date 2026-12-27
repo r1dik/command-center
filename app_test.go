@@ -522,13 +522,19 @@ func TestCheckUpdate(t *testing.T) {
 
 func TestChannels(t *testing.T) {
 	games := []Game{{Name: "My Game", Exes: []string{"Game-Win64.exe"}}}
-	c := channels([]soundSeen{{"Spotify.exe", 0.3, false, true}, {"", 0.2, false, false}, {"discord.exe", 0.5, true, false}, {"Discord.exe", 0.9, false, true}, {"game-win64.EXE", 1, false, true}}, games)
+	c := channels([]soundSeen{{"Spotify.exe", 0.3, false, true}, {"", 0.2, false, false}, {"discord.exe", 0.5, true, false}, {"Discord.exe", 0.9, false, true}, {"game-win64.EXE", 1, false, true}, {"steam.exe", 1, false, false}, {"steamwebhelper.exe", 0.24, false, false}}, games)
 	got := []string{}
 	for _, x := range c {
 		got = append(got, fmt.Sprintf("%s=%d/%v/%v", x.Name, x.Volume, x.Muted, x.Active))
 	}
-	if s := strings.Join(got, " "); s != "My Game=100/false/true Discord=90/false/true Spotify=30/false/true System sounds=20/false/false" {
+	if s := strings.Join(got, " "); s != "My Game=100/false/true Discord=90/false/true Spotify=30/false/true Steam=24/false/false System sounds=20/false/false" {
 		t.Error(s)
+	}
+	now := time.Now()
+	heard := map[string]time.Time{"steam.exe": now.Add(-time.Hour), "system": now.Add(-time.Minute)}
+	markRecent(c, heard, now)
+	if !c[0].Recent || c[3].Recent || !c[4].Recent {
+		t.Errorf("recent: %+v", c)
 	}
 	a, _ := testApp(t)
 	v, m := 101, true
@@ -553,10 +559,14 @@ func TestUpNext(t *testing.T) {
 			w.Write([]byte(`[{"meta_id":"a","name":"Show A","poster":"https://x.example/a.jpg","season":2,"episode":6,"title":"Six","released":"` + time.Now().Format(time.RFC3339) + `"},{"meta_id":"a","name":"Show A","season":2,"episode":5,"released":"2030-01-03T00:00:00+00:00"}]`))
 			return
 		}
+		if r.URL.Path == "/next-up" {
+			w.Write([]byte(`[{"meta_id":"a","type":"series"}]`))
+			return
+		}
 		json.NewEncoder(w).Encode(partway)
 	}))
 	defer srv.Close()
-	partway = []map[string]any{{"meta_id": "a", "title": "Show A", "season": 2, "episode": 4}, {"meta_id": "m", "title": "Movie", "position": 600, "duration": 6000, "percent": 10, "poster": "javascript:x"}}
+	partway = []map[string]any{{"meta_id": "m", "title": "Movie", "position": 600, "duration": 6000, "percent": 10, "poster": "javascript:x"}}
 	a, _ := testApp(t)
 	a.refreshUpNext(srv.Client())
 	if hits != 0 || a.state.UpNextNote == "" {
@@ -604,5 +614,28 @@ func TestFirstTry(t *testing.T) {
 	done()
 	if ok, _ := firstTry("x"); !ok {
 		t.Error("a success wasn't remembered")
+	}
+}
+
+func TestUpNextOrder(t *testing.T) {
+	one := 1
+	ep := func(id string) trackerVideo {
+		return trackerVideo{MetaID: id, Name: id, Title: id, Season: &one, Episode: &one, Duration: 100}
+	}
+	var fresh, partway []trackerVideo
+	for i := range 30 {
+		fresh = append(fresh, ep(fmt.Sprint("followed", i)))
+	}
+	for i := range 10 {
+		partway = append(partway, ep(fmt.Sprint("half", i)))
+	}
+	fresh = append(fresh, ep("watching"), ep("half3"))
+	u := upNext(fresh, partway, []trackerVideo{ep("watching"), ep("half3")}, time.Now())
+	if len(u) != 20 || u[0].Title != "watching" || u[1].Title != "half0" || u[4].Line != "S1 E1, new episode out" || u[4].New || u[8].Title != "half7" || u[9].Title != "followed0" {
+		t.Errorf("%+v", u)
+	}
+	zero := 0
+	if s := episodeLine(trackerVideo{Season: &zero, Episode: &one}); s != "Special 1" {
+		t.Error(s)
 	}
 }

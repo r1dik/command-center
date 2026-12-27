@@ -19,6 +19,7 @@ type Channel struct {
 	Muted  bool   `json:"muted"`
 	Active bool   `json:"active"` // making sound now
 	Game   bool   `json:"game,omitempty"`
+	Recent bool   `json:"recent"` // made sound, or was adjusted, in the last few minutes
 }
 
 type mixerOrder struct {
@@ -47,7 +48,7 @@ func programName(exe string, games []Game) (string, bool) {
 		}
 	}
 	base := strings.TrimSuffix(low, ".exe")
-	known := map[string]string{"msedge": "Edge", "chrome": "Chrome", "firefox": "Firefox", "brave": "Brave", "opera": "Opera", "vlc": "VLC", "obs64": "OBS", "steamwebhelper": "Steam", "": "System sounds"}
+	known := map[string]string{"msedge": "Edge", "chrome": "Chrome", "firefox": "Firefox", "brave": "Brave", "opera": "Opera", "vlc": "VLC", "obs64": "OBS", "steam": "Steam", "cs2": "CS2", "wallpaper64": "Wallpaper Engine", "wallpaper32": "Wallpaper Engine", "": "System sounds"}
 	if n, ok := known[base]; ok {
 		return n, false
 	}
@@ -63,22 +64,41 @@ func programName(exe string, games []Game) (string, bool) {
 	return exe, false
 }
 
+// soundID is what a slider goes by. Programs that play through a helper share one.
+func soundID(exe string) string {
+	switch id := strings.ToLower(exe); id {
+	case "":
+		return "system"
+	case "steamwebhelper.exe":
+		return "steam.exe"
+	case "wallpaper32.exe":
+		return "wallpaper64.exe"
+	default:
+		return id
+	}
+}
+
 // channels merges sound streams into one slider per program: games first, then by name, so
 // sliders don't jump around while you reach for them.
 func channels(seen []soundSeen, games []Game) []Channel {
 	byID := map[string]*Channel{}
 	for _, s := range seen {
-		id := strings.ToLower(s.exe)
-		if id == "" {
-			id = "system"
-		}
+		id := soundID(s.exe)
 		c := byID[id]
 		if c == nil {
 			name, game := programName(s.exe, games)
-			c = &Channel{ID: id, Name: name, Game: game, Muted: true}
+			c = &Channel{ID: id, Name: name, Game: game, Muted: true, Volume: percent(s.volume)}
 			byID[id] = c
 		}
-		c.Volume = max(c.Volume, percent(s.volume))
+		// Show the level of whatever is making sound; if nothing is, the lowest one.
+		switch v := percent(s.volume); {
+		case s.active && !c.Active:
+			c.Volume = v
+		case s.active:
+			c.Volume = max(c.Volume, v)
+		case !c.Active:
+			c.Volume = min(c.Volume, v)
+		}
 		c.Muted = c.Muted && s.muted
 		c.Active = c.Active || s.active
 	}
@@ -100,6 +120,20 @@ func channels(seen []soundSeen, games []Game) []Channel {
 		return a.ID < b.ID
 	})
 	return out
+}
+
+const recentFor = 10 * time.Minute
+
+// markRecent notes who is making sound. heard remembers when each slider last mattered.
+func markRecent(list []Channel, heard map[string]time.Time, now time.Time) {
+	for i := range list {
+		c := &list[i]
+		if c.Active {
+			heard[c.ID] = now
+		}
+		at, ok := heard[c.ID]
+		c.Recent = c.ID == "" || c.Game || (ok && now.Sub(at) < recentFor)
+	}
 }
 
 // firstTry remembers that something risky is about to run for the first time. If this version

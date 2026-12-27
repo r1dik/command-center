@@ -40,6 +40,8 @@ func episodeLine(v trackerVideo) string {
 	switch {
 	case v.Episode == nil:
 		return ""
+	case v.Season != nil && *v.Season == 0:
+		return fmt.Sprintf("Special %d", *v.Episode)
 	case v.Season == nil:
 		return fmt.Sprintf("E%d", *v.Episode)
 	}
@@ -82,42 +84,64 @@ func left(v trackerVideo) string {
 	return fmt.Sprintf("%d min left", m)
 }
 
-// upNext puts shows with new episodes first, one cover each, then whatever is partway through.
-func upNext(fresh, partway []trackerVideo, now time.Time) []UpNext {
-	out := []UpNext{}
-	count := map[string]int{}
-	for _, v := range fresh { // newest first
-		count[v.MetaID]++
+const (
+	upNextMax     = 20
+	upNextWatched = 8 // spots kept for new episodes of shows being watched
+	upNextPartway = 8 // and for things partway through
+)
+
+// upNext orders covers by how likely they are to be next: new episodes of shows being
+// watched, then things partway through, then new episodes of everything else followed.
+func upNext(fresh, partway, watching []trackerVideo, now time.Time) []UpNext {
+	started, resume := map[string]bool{}, map[string]bool{}
+	for _, v := range watching {
+		started[v.MetaID] = true
 	}
-	done := map[string]bool{}
-	for _, v := range fresh {
-		if done[v.MetaID] {
+	for _, v := range partway {
+		resume[v.MetaID] = true
+	}
+	var watched, others, middle []UpNext
+	hasNew := map[string]bool{}
+	for _, v := range fresh { // newest first
+		if hasNew[v.MetaID] {
 			continue
 		}
-		done[v.MetaID] = true
-		first := v // the earliest unwatched episode, dated by the newest
+		hasNew[v.MetaID] = true
+		if resume[v.MetaID] {
+			continue // the half-watched episode comes first
+		}
+		first, n := v, 0 // the earliest unwatched episode, dated by the newest
 		for _, w := range fresh {
 			if w.MetaID == v.MetaID {
 				first = w
+				n++
 			}
 		}
 		line := episodeLine(first)
-		if n := count[v.MetaID]; n > 1 {
+		if n > 1 {
 			line = fmt.Sprintf("%s and %d more", line, n-1)
 		}
-		out = append(out, UpNext{Title: v.Name, Line: line, Detail: since(v.Released, now), Poster: safePoster(v.Poster), New: true})
+		u := UpNext{Title: v.Name, Line: line, Detail: since(v.Released, now), Poster: safePoster(v.Poster), New: true}
+		if started[v.MetaID] && len(watched) < upNextWatched {
+			watched = append(watched, u)
+		} else {
+			others = append(others, u)
+		}
 	}
+	seen := map[string]bool{}
 	for _, v := range partway {
-		if done[v.MetaID] {
+		if seen[v.MetaID] || len(middle) == upNextPartway {
 			continue
 		}
-		done[v.MetaID] = true
-		out = append(out, UpNext{Title: v.Title, Line: episodeLine(v), Detail: left(v), Poster: safePoster(v.Poster), Percent: v.Percent})
+		seen[v.MetaID] = true
+		u := UpNext{Title: v.Title, Line: episodeLine(v), Detail: left(v), Poster: safePoster(v.Poster), Percent: v.Percent}
+		if hasNew[v.MetaID] {
+			u.Line += ", new episode out"
+		}
+		middle = append(middle, u)
 	}
-	if len(out) > 20 {
-		out = out[:20]
-	}
-	return out
+	out := append(append(append([]UpNext{}, watched...), middle...), others...)
+	return out[:min(len(out), upNextMax)]
 }
 
 func trackerGet(client *http.Client, base, key, path string, out any) error {
@@ -151,15 +175,16 @@ func (a *App) refreshUpNext(client *http.Client) {
 	} else if key, err := unprotect(cfg.TrackerKey); err != nil {
 		note = "Enter your media tracker's key again in Settings"
 	} else {
-		var fresh, partway []trackerVideo
+		var fresh, partway, watching []trackerVideo
 		err := trackerGet(client, cfg.TrackerURL, string(key), "/continue-watching?limit=20", &partway)
 		if err == nil {
+			trackerGet(client, cfg.TrackerURL, string(key), "/next-up?limit=40", &watching) // only changes the order
 			// This one looks up every followed show, so it may be slow or fail on its own.
 			trackerGet(client, cfg.TrackerURL, string(key), "/alerts/new-episodes?days=7", &fresh)
 		}
 		if err != nil {
 			note = err.Error()
-		} else if list = upNext(fresh, partway, time.Now()); len(list) == 0 {
+		} else if list = upNext(fresh, partway, watching, time.Now()); len(list) == 0 {
 			note = "Nothing new, and nothing partway through"
 		}
 	}

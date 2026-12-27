@@ -342,7 +342,8 @@ setInterval(() => { if (!document.hidden) for (const l of live.values()) if (l.t
 const SPEAKER = "M2 6v4h2.5L8 13V3L4.500 6zM10.500 5.500a3.500 3.500 0 0 1 0 5M12.300 3.500a6.300 6.300 0 0 1 0 9".replace(/(\d)00\b/g, "$1");
 const SILENT = "M2 6v4h2.5L8 13V3L4.5 6zM10.5 6l3.500 4M14 6l-3.500 4".replace(/(\d)00\b/g, "$1");
 MAKE.mixer = (p, body, live) => {
-  const desk = el("div", "desk"), empty = el("p", "empty", "No sound output found"), rows = new Map(); body.append(desk, empty);
+  const desk = el("div", "desk"), empty = el("p", "empty", "No sound output found"), rows = new Map(), more = el("button", "more"); let all = false; body.append(desk, empty);
+  more.onclick = () => { all = !all; live.mixer(state?.mixer); };
   const channel = c => {
     const box = el("div", "chan"), out = el("output"), bar = el("input"), mute = icon(SPEAKER, "", "mute"), name = el("span"); mute.append(name);
     bar.type = "range"; bar.min = 0; bar.max = 100; box.append(out, bar, mute);
@@ -362,11 +363,13 @@ MAKE.mixer = (p, body, live) => {
     return r;
   };
   live.mixer = list => {
-    list ||= []; empty.hidden = list.length > 0; desk.hidden = !list.length;
+    const full = list ||= []; if (!all) list = full.filter(c => c.recent || rows.get(c.id)?.held); const hidden = full.filter(c => !c.recent).length;
+    empty.hidden = list.length > 0; desk.hidden = !list.length;
     const ids = list.map(c => c.id), old = [...rows.keys()];
     for (const c of list) { if (!rows.has(c.id)) rows.set(c.id, channel(c)); rows.get(c.id).draw(c); }
     for (const id of old) if (!ids.includes(id) && !rows.get(id).held) { rows.get(id).box.remove(); rows.delete(id); }
-    if (ids.join("\n") !== old.join("\n")) desk.append(...ids.map(id => rows.get(id).box)); // keeps the order the app sends
+    if (ids.join("\n") !== old.join("\n")) desk.append(...ids.map(id => rows.get(id).box), more); // keeps the order the app sends
+    desk.classList.toggle("many", list.length > 6); more.hidden = !hidden; set(more, all ? "Show fewer" : `Show all (${hidden} more)`);
   };
   return st => live.mixer(st.mixer);
 };

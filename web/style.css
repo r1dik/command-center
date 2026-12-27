@@ -121,6 +121,8 @@ body.game-open.mix-low:not(.arranging) .is-mixer{grid-area:var(--mix)!important;
 .chan.muted output{text-decoration:line-through;color:var(--dim)}.chan.muted input::-webkit-slider-runnable-track{background:linear-gradient(to top,var(--dim) var(--p,0%),var(--track) var(--p,0%))}.chan.muted input::-webkit-slider-thumb{background:var(--dim)}
 .mute{display:flex;align-items:center;gap:6px;max-width:100%;border-color:transparent;padding:3px 7px;font-size:15px}.mute svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .mute span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#grid .mute[aria-pressed=true]{color:var(--warn);border-color:transparent}
+.many .chan{min-width:84px}.many .mute svg{display:none}.many .mute{padding:3px 2px;font-size:14px}
+.more{flex:none;align-self:center;width:84px;margin-left:auto;padding:6px 4px;font-size:14px;color:var(--dim)}
 /* up next */
 .shelf{flex:1;min-height:0;display:flex;gap:18px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 .shelf article{display:flex;gap:12px;flex:none;width:min(300px,46cqw);min-width:0}

@@ -297,7 +297,8 @@ func (a *App) probeLoop() {
 			Length: 254, Position: 71, PositionAt: time.Now().UnixMilli(), CanSeek: true, CanShuffle: true, Shuffle: true, CanRepeat: true,
 			Players: []Player{{"a", "Spotify", true, true}, {"b", "YouTube Music", false, false}}}
 		a.latest, a.helperVersion = release{Tag: "v9.0.0"}, "9.0.0"
-		a.state.Mixer = []Channel{{"", "Overall", 72, false, true, false}, {"game.exe", "Some game", 55, false, true, true}, {"discord.exe", "Discord", 90, false, true, false}, {"spotify.exe", "Spotify", 34, false, true, false}, {"firefox.exe", "Firefox", 100, true, false, false}, {"system", "System sounds", 20, false, false, false}}
+		a.state.Mixer = []Channel{{ID: "", Name: "Overall", Volume: 72, Active: true, Recent: true}, {ID: "game.exe", Name: "Some game", Volume: 55, Active: true, Game: true, Recent: true}, {ID: "discord.exe", Name: "Discord", Volume: 90, Active: true, Recent: true},
+			{ID: "firefox.exe", Name: "Firefox", Volume: 100, Muted: true, Recent: true}, {ID: "launcher.exe", Name: "Launcher", Volume: 100}, {ID: "spotify.exe", Name: "Spotify", Volume: 34, Active: true, Recent: true}, {ID: "system", Name: "System sounds", Volume: 20}}
 		a.state.UpNext = []UpNext{{"A show with new episodes", "S2 E5 and 1 more", "New today", "", 0, true}, {"Another show", "S1 E9", "New 3 days ago", "", 0, true}, {"A movie", "", "1 h 12 min left", "", 38, false}, {"A long-running series", "S4 E11", "9 min left", "", 79, false}, {"One more", "S1 E2", "20 min left", "", 15, false}}
 		a.state.Agent = "ok"
 		a.state.Servers = []GameServer{{"1", "Survival", "Minecraft", "up", "2 of 20 players", 2, 20}, {"2", "Creative", "Minecraft", "down", "Stopped", 0, 20}, {"3", "Test server", "Minecraft", "busy", "Starting", 0, 10}}
