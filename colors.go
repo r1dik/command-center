@@ -176,7 +176,7 @@ func sameRamp(a, b gammaRamp) bool {
 }
 
 func sortProfiles(ps []colorProfile) []colorProfile {
-	sort.Slice(ps, func(i, j int) bool { return strings.ToLower(ps[i].Name) < strings.ToLower(ps[j].Name) })
+	sort.Slice(ps, func(i, j int) bool { return strings.ToLower(ps[i].File) < strings.ToLower(ps[j].File) })
 	return ps
 }
 
@@ -191,7 +191,7 @@ func findProfile(ps []colorProfile, s string) (string, error) {
 		}, strings.ToLower(strings.TrimSpace(s)))
 	}
 	for _, p := range ps {
-		if strings.EqualFold(p.File, s) || flat(p.Name) == flat(s) || flat(strings.TrimSuffix(p.File, filepath.Ext(p.File))) == flat(s) {
+		if strings.EqualFold(p.File, s) || p.Name != "" && flat(p.Name) == flat(s) || flat(strings.TrimSuffix(p.File, filepath.Ext(p.File))) == flat(s) {
 			return p.File, nil
 		}
 	}
@@ -215,9 +215,18 @@ func colorLoop(a *App) {
 	for {
 		cfg := a.config()
 		if len(cfg.Colors.Games) == 0 {
-			last = ""
-			a.setColorNote("")
+			if last != "off" {
+				names := []string{}
+				for _, p := range colorProfiles() {
+					names = append(names, p.File)
+				}
+				a.setColorNote("off; installed: " + strings.Join(names, ", "))
+			}
+			last = "off"
 		} else {
+			if last == "off" {
+				last = ""
+			}
 			running := map[string]bool{}
 			for _, n := range processNames() {
 				running[strings.ToLower(n)] = true

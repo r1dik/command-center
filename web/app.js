@@ -470,8 +470,7 @@ function colorForm(s) {
     if (value && !options.some(o => o[0] === value)) options = [...options, [value, value + " (missing)"]];
     for (const [v, t] of options) { const o = el("option", "", t); o.value = v; q.append(o); } q.value = value || options[0][0]; l.append(q); return l;
   };
-  const same = {}; for (const p of ps) same[p.name] = (same[p.name] || 0) + 1;
-  const names = ps.map(p => [p.file, same[p.name] > 1 ? `${p.name} (${p.file})` : p.name]);
+  const names = ps.map(p => [p.file, p.name && p.name.toLowerCase() !== p.file.toLowerCase().replace(/\.ic[cm]$/, "") && p.name.toLowerCase() !== p.file.toLowerCase() ? `${p.file} (${p.name})` : p.file]);
   $("div", box).replaceChildren(...games.map(g => pick(g.name, c.games?.[g.name], [["", "Don't change it"], ...names], q => q.dataset.game = g.name)),
     pick("Go back to", c.normal, [["", "Choose one"], ...names], q => q.dataset.normal = ""),
     pick("Screen", c.screen, [["", "Main screen" + (s.colorScreens?.find(x => x.main) ? ` (${s.colorScreens.find(x => x.main).name})` : "")], ...(s.colorScreens || []).filter(x => !x.main).map(x => [x.id, x.name])], q => q.dataset.screenPick = ""));

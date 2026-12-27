@@ -42,20 +42,24 @@ func profileDir() string {
 	return filepath.Join(os.Getenv("SystemRoot"), `System32\spool\drivers\color`)
 }
 
+// colorProfiles lists everything installed that isn't clearly for a printer or scanner. Some
+// profiles aren't marked as a screen's, or have no name inside, and Windows takes them anyway.
 func colorProfiles() []colorProfile {
 	out := []colorProfile{}
 	es, _ := os.ReadDir(profileDir())
 	for _, e := range es {
-		if st, err := e.Info(); err != nil || !profileName.MatchString(e.Name()) || st.Size() > 20<<20 {
+		if e.IsDir() || !profileName.MatchString(e.Name()) {
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(profileDir(), e.Name()))
-		if err != nil || len(b) < 132 || string(b[12:16]) != "mntr" { // screens only, no printers
-			continue
-		}
-		p := colorProfile{e.Name(), iccName(b)}
-		if p.Name == "" {
-			p.Name = p.File
+		p := colorProfile{File: e.Name()}
+		if st, err := os.Stat(filepath.Join(profileDir(), e.Name())); err == nil && st.Size() < 20<<20 {
+			b, _ := os.ReadFile(filepath.Join(profileDir(), e.Name()))
+			if len(b) >= 132 {
+				if kind := string(b[12:16]); kind == "prtr" || kind == "scnr" {
+					continue
+				}
+				p.Name = iccName(b)
+			}
 		}
 		out = append(out, p)
 	}
