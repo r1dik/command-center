@@ -52,7 +52,7 @@ func (a *App) handler(port int) http.Handler {
 		ui.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
 			b, _ := webFS.ReadFile("web/" + name)
 			w.Header().Set("Content-Type", typ)
-			w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-src http: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+			w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: https: http:; frame-src http: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 			w.Write(b)
 		})
 	}
@@ -118,6 +118,13 @@ func (a *App) handler(port int) http.Handler {
 		}
 		o.Do = r.PathValue("cmd")
 		return nil, a.mediaDo(o)
+	})
+	post("/api/mixer", func(r *http.Request) (any, error) {
+		var o mixerOrder
+		if json.NewDecoder(r.Body).Decode(&o) != nil {
+			return nil, errors.New("couldn't read that")
+		}
+		return nil, a.mixerDo(o)
 	})
 	post("/api/check-update", func(r *http.Request) (any, error) {
 		s, err := a.checkUpdate(r.Context())
@@ -214,6 +221,9 @@ type settings struct {
 	AgentURL   string    `json:"agentUrl"`
 	AgentToken string    `json:"agentToken,omitempty"` // write-only
 	HasToken   bool      `json:"hasToken"`
+	TrackerURL string    `json:"trackerUrl"`
+	TrackerKey string    `json:"trackerKey,omitempty"` // write-only
+	HasTracker bool      `json:"hasTrackerKey"`
 	Services   []Service `json:"services"`
 	Games      []Game    `json:"games"`
 }
@@ -221,7 +231,7 @@ type settings struct {
 func (a *App) getSettings(w http.ResponseWriter, r *http.Request) {
 	c := a.config()
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(settings{c.GameMode, c.OffVCache, c.SoftRender, startsWithWindows(), c.LHMURL, c.AgentURL, "", c.AgentToken != "", c.Services, c.Games})
+	json.NewEncoder(w).Encode(settings{c.GameMode, c.OffVCache, c.SoftRender, startsWithWindows(), c.LHMURL, c.AgentURL, "", c.AgentToken != "", c.TrackerURL, "", len(c.TrackerKey) > 0, c.Services, c.Games})
 }
 
 func (a *App) postSettings(r *http.Request) (any, error) {
@@ -246,11 +256,21 @@ func (a *App) postSettings(r *http.Request) (any, error) {
 			return nil, err
 		}
 	}
-	for _, u := range []string{s.LHMURL, s.AgentURL} {
+	for _, u := range []string{s.LHMURL, s.AgentURL, s.TrackerURL} {
 		if u != "" {
 			if err := checkService(Service{"Address", u}); err != nil || strings.HasPrefix(u, "tcp:") {
 				return nil, fmt.Errorf("%q isn't a valid http address", u)
 			}
+		}
+	}
+	var trackerKey []byte
+	if k := strings.TrimSpace(s.TrackerKey); k != "" {
+		if len(k) > 500 || hasControl(k) {
+			return nil, errors.New("that doesn't look like a media tracker key")
+		}
+		var err error
+		if trackerKey, err = protect([]byte(k)); err != nil {
+			return nil, errors.New("Windows couldn't encrypt the media tracker key")
 		}
 	}
 	err := a.changeConfig(func(c *Config) error {
@@ -264,11 +284,18 @@ func (a *App) postSettings(r *http.Request) (any, error) {
 			c.AgentToken = "" // never send an old key to a new address
 		}
 		c.AgentURL = s.AgentURL
+		if trackerKey != nil {
+			c.TrackerKey = trackerKey
+		} else if s.TrackerURL != c.TrackerURL {
+			c.TrackerKey = nil
+		}
+		c.TrackerURL = s.TrackerURL
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
+	wake(a.upNextWake)
 	if s.Startup != startsWithWindows() {
 		return nil, setStartWithWindows(s.Startup)
 	}

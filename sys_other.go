@@ -23,10 +23,12 @@ func setStartWithWindows(bool) error             { return errors.New("windows on
 
 func processNames() []string { return nil }
 
-func protect([]byte) ([]byte, error)   { return nil, errors.New("windows only") }
-func unprotect([]byte) ([]byte, error) { return nil, errors.New("windows only") }
-func hideTyping() func()               { return func() {} }
+func protect(b []byte) ([]byte, error)   { return b, nil }
+func unprotect(b []byte) ([]byte, error) { return b, nil }
+func hideTyping() func()                 { return func() {} }
 
 func closeWindow()   {}
 func restartHelper() {}
 func mediaLoop(*App) {}
+
+func mixerLoop(*App) {}

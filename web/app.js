@@ -202,7 +202,7 @@ function listing(body, get, empty, row, extra) {
       was = key;
       if (!items.length) { body.replaceChildren(el("p", "empty", typeof empty === "string" ? empty : empty(st))); return; }
       const ul = el("ul");
-      items.forEach((it, i) => { const li = el("li"), n = el("span", "n", rows[i][0]); n.title = rows[i][0]; li.append(mark(rows[i][1]), n); if (extra) li.append(extra(it)); li.append(el("span", "s")); ul.append(li); });
+      items.forEach((it, i) => { const li = el("li"), n = el("span", "n", String(rows[i][0]).replace(/([a-z])([A-Z])/g, "$1\u200b$2")); n.title = rows[i][0]; li.append(mark(rows[i][1]), n); if (extra) li.append(extra(it)); li.append(el("span", "s")); ul.append(li); });
       body.replaceChildren(ul);
     }
     body.querySelectorAll(".s").forEach((n, i) => set(n, rows[i][2]));
@@ -220,7 +220,7 @@ function render() {
     const key = JSON.stringify([p.type, p.title, p.metrics, p.text, p.url, p.type === "custom" && layout.rev]);
     let l = live.get(p.id);
     if (!l || l.key !== key) {
-      const node = el("section", "panel"), body = el("div", "body"), tools = el("div", "tools"), rm = el("button", "", "Remove");
+      const node = el("section", "panel is-" + p.type), body = el("div", "body"), tools = el("div", "tools"), rm = el("button", "", "Remove");
       if (p.title) node.append(el("h2", "", p.title));
       rm.onclick = attempt(() => post("/api/remove/" + p.id)); tools.append(rm, el("i")); node.append(body, tools); node.dataset.id = p.id;
       l?.node.remove(); l = { key, node }; l.update = MAKE[p.type](p, body, l); live.set(p.id, l); $("#grid").append(node);
@@ -235,6 +235,10 @@ function gameWidth() {
   const w = () => +document.documentElement.style.getPropertyValue("--game-w");
   const next = layout.panels.filter(p => p.type !== "game" && p.row <= 12 && p.col > 14).map(p => p.col);
   document.documentElement.style.setProperty("--game-w", Math.min(25, ...next) - 1);
+  // While a game page is open, a mixer it would cover drops to the bottom, still in reach.
+  const mix = layout.panels.find(p => p.type === "mixer" && p.row <= 12 && p.col <= w()); document.body.classList.toggle("mix-low", !!mix);
+  document.documentElement.style.setProperty("--game-h", mix ? 12 - Math.min(5, mix.h) : 12);
+  if (mix) document.documentElement.style.setProperty("--mix", `${13 - Math.min(5, mix.h)} / ${Math.min(mix.col, w() - 3)} / span ${Math.min(5, mix.h)} / span ${Math.min(mix.w, w() - Math.min(mix.col, w() - 3) + 1)}`);
   // The small bar steps aside while a now playing panel is on screen and not behind a game page.
   const shown = layout.panels.filter(p => p.type === "media" && p.row <= 12);
   document.body.classList.toggle("np-shown", shown.length > 0); document.body.classList.toggle("np-clear", shown.some(p => p.col > w()));
@@ -334,6 +338,57 @@ MAKE.media = (p, body, live) => {
 };
 setInterval(() => { if (!document.hidden) for (const l of live.values()) if (l.tick && !(document.body.classList.contains("game-open") && l.node.dataset.covered)) l.tick(); }, 1000);
 
+// ---- volume mixer ----
+const SPEAKER = "M2 6v4h2.5L8 13V3L4.500 6zM10.500 5.500a3.500 3.500 0 0 1 0 5M12.300 3.500a6.300 6.300 0 0 1 0 9".replace(/(\d)00\b/g, "$1");
+const SILENT = "M2 6v4h2.5L8 13V3L4.5 6zM10.5 6l3.500 4M14 6l-3.500 4".replace(/(\d)00\b/g, "$1");
+MAKE.mixer = (p, body, live) => {
+  const desk = el("div", "desk"), empty = el("p", "empty", "No sound output found"), rows = new Map(); body.append(desk, empty);
+  const channel = c => {
+    const box = el("div", "chan"), out = el("output"), bar = el("input"), mute = icon(SPEAKER, "", "mute"), name = el("span"); mute.append(name);
+    bar.type = "range"; bar.min = 0; bar.max = 100; box.append(out, bar, mute);
+    const r = { box, held: false, until: 0, busy: false, want: null };
+    // One request at a time; the latest position wins, so dragging stays smooth.
+    const push = async () => { if (r.busy || r.want == null) return; r.busy = true; const v = r.want; r.want = null; try { await post("/api/mixer", { id: c.id, volume: v }); } catch (e) { toast(e.message); } r.busy = false; push(); };
+    const show = v => { set(out, v + "%"); bar.style.setProperty("--p", v + "%"); };
+    const move = v => { r.want = v; r.until = Date.now() + 1500; show(v); push(); };
+    bar.oninput = () => { r.held = true; move(+bar.value); }; bar.onchange = () => { r.held = false; };
+    box.onwheel = e => { e.preventDefault(); bar.value = +bar.value - Math.sign(e.deltaY) * 2; move(+bar.value); };
+    mute.onclick = attempt(() => post("/api/mixer", { id: c.id, muted: !r.muted }));
+    r.draw = c => {
+      r.muted = c.muted; box.classList.toggle("muted", c.muted); box.classList.toggle("quiet", !c.active); set(name, c.name); box.title = c.name; bar.setAttribute("aria-label", c.name + " volume");
+      $("path", mute).setAttribute("d", c.muted ? SILENT : SPEAKER); mute.setAttribute("aria-label", (c.muted ? "Unmute " : "Mute ") + c.name); mute.setAttribute("aria-pressed", c.muted);
+      if (!r.held && Date.now() > r.until) { bar.value = c.volume; show(c.volume); }
+    };
+    return r;
+  };
+  live.mixer = list => {
+    list ||= []; empty.hidden = list.length > 0; desk.hidden = !list.length;
+    const ids = list.map(c => c.id), old = [...rows.keys()];
+    for (const c of list) { if (!rows.has(c.id)) rows.set(c.id, channel(c)); rows.get(c.id).draw(c); }
+    for (const id of old) if (!ids.includes(id) && !rows.get(id).held) { rows.get(id).box.remove(); rows.delete(id); }
+    if (ids.join("\n") !== old.join("\n")) desk.append(...ids.map(id => rows.get(id).box)); // keeps the order the app sends
+  };
+  return st => live.mixer(st.mixer);
+};
+
+// ---- up next ----
+MAKE.upnext = (p, body) => {
+  let was = "";
+  return st => {
+    const key = JSON.stringify([st.upNext, st.upNextNote]); if (key === was) return; was = key;
+    if (!st.upNext?.length) { body.replaceChildren(el("p", "empty", st.upNextNote || "Checking")); return; }
+    const shelf = el("div", "shelf"); shelf.tabIndex = 0; shelf.setAttribute("aria-label", "Up next");
+    for (const n of st.upNext) {
+      const card = el("article"), pic = el("div", "pic"), text = el("div"); card.title = n.title;
+      if (n.poster) { const i = el("img"); i.alt = ""; i.loading = "lazy"; i.referrerPolicy = "no-referrer"; i.onerror = () => i.remove(); i.src = n.poster; pic.append(i); }
+      if (n.percent) { const b = el("div", "bar"), f = el("i"); f.style.width = Math.min(100, n.percent) + "%"; b.append(f); pic.append(b); }
+      text.append(el("b", "", n.title), el("span", "", n.line), el("span", n.new ? "fresh" : "", n.detail)); card.append(pic, text); shelf.append(card);
+    }
+    shelf.onwheel = e => { if (!e.deltaX) { e.preventDefault(); shelf.scrollLeft += e.deltaY; } };
+    body.replaceChildren(shelf);
+  };
+};
+
 // ---- updates ----
 let updating = false;
 function offerUpdate(u) { const b = $("#update"); if (updating) return; b.hidden = !u; if (u) set(b, "Update to " + u.version); }
@@ -354,16 +409,17 @@ $("#check").onclick = async () => {
 const form = $("#form"), F = form.elements;
 $("#open-settings").onclick = attempt(async () => {
   const s = await (await fetch("/api/settings")).json();
-  for (const k of ["gameMode", "lhmUrl", "agentUrl"]) F[k].value = s[k];
+  for (const k of ["gameMode", "lhmUrl", "agentUrl", "trackerUrl"]) F[k].value = s[k];
   for (const k of ["startup", "keepOffGPU", "keepOffVCache"]) F[k].checked = s[k];
   F.games.value = (s.games || []).map(x => `${x.name} | ${x.exes.join(", ")} | ${x.url}`).join("\n"); F.agentToken.value = ""; F.agentToken.placeholder = s.hasToken ? "Saved. Leave empty to keep it" : "";
+  F.trackerKey.value = ""; F.trackerKey.placeholder = s.hasTrackerKey ? "Saved. Leave empty to keep it" : "";
   F.services.value = (s.services || []).map(x => `${x.name} | ${x.url}`).join("\n"); $("#form-error").textContent = "";
   $("#checked").textContent = state ? `You have version ${state.version}${state.helperVersion ? `, and the server helper has ${state.helperVersion}` : ""}.` : ""; $("#settings").showModal();
 });
 $("#save").onclick = async () => {
   const s = { services: F.services.value.split("\n").filter(l => l.trim()).map(l => { const i = l.indexOf("|"); return { name: l.slice(0, i < 0 ? l.length : i).trim(), url: i < 0 ? "" : l.slice(i + 1).trim() }; }) };
   s.games = F.games.value.split("\n").filter(l => l.trim()).map(l => { const [name = "", exes = "", ...u] = l.split("|"); return { name: name.trim(), exes: exes.split(",").map(x => x.trim()).filter(Boolean), url: u.join("|").trim() }; });
-  for (const k of ["gameMode", "lhmUrl", "agentUrl", "agentToken"]) s[k] = F[k].value.trim();
+  for (const k of ["gameMode", "lhmUrl", "agentUrl", "agentToken", "trackerUrl", "trackerKey"]) s[k] = F[k].value.trim();
   for (const k of ["startup", "keepOffGPU", "keepOffVCache"]) s[k] = F[k].checked;
   try { await post("/api/settings", s); $("#settings").close(); toast("Settings saved"); } catch (e) { $("#form-error").textContent = e.message; }
 };
@@ -377,6 +433,7 @@ function tickClock() { set($("#clock"), time()); set($("#date"), new Date().toLo
 tickClock(); setInterval(tickClock, 1000);
 const es = new EventSource("/api/events");
 es.addEventListener("history", e => { for (const k in hist) delete hist[k]; Object.assign(hist, JSON.parse(e.data)); });
+es.addEventListener("mixer", e => { const m = JSON.parse(e.data); if (state) state.mixer = m; for (const l of live.values()) l.mixer?.(m); });
 es.addEventListener("media", e => media(JSON.parse(e.data)));
 let rev = 0;
 es.addEventListener("layout", e => { layout = JSON.parse(e.data); layout.rev = ++rev; render(); });

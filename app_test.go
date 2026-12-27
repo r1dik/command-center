@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -484,11 +485,11 @@ func TestPositionTime(t *testing.T) {
 func TestFitBlank(t *testing.T) {
 	left, right := Panel{ID: "l", Col: 1, Row: 1, W: 8, H: 12}, Panel{ID: "r", Col: 20, Row: 1, W: 5, H: 12}
 	p := Panel{ID: "now-playing", Type: "media"}
-	if !fitBlank(&p, []Panel{left, right}) || p.Col != 9 || p.Row != 1 || p.W != 11 || p.H != 7 {
+	if !fitBlank(&p, []Panel{left, right}, 5, 11, 4, 7) || p.Col != 9 || p.Row != 1 || p.W != 11 || p.H != 7 {
 		t.Errorf("%+v", p)
 	}
 	p = Panel{}
-	if fitBlank(&p, []Panel{{Col: 1, Row: 1, W: 24, H: 12}}) {
+	if fitBlank(&p, []Panel{{Col: 1, Row: 1, W: 24, H: 12}}, 5, 11, 4, 7) {
 		t.Error("placed on a full page")
 	}
 	a, _ := testApp(t)
@@ -516,5 +517,80 @@ func TestCheckUpdate(t *testing.T) {
 	srv.Close()
 	if _, err := a.checkUpdate(t.Context()); err == nil {
 		t.Error("hid a failed check")
+	}
+}
+
+func TestChannels(t *testing.T) {
+	games := []Game{{Name: "My Game", Exes: []string{"Game-Win64.exe"}}}
+	c := channels([]soundSeen{{"Spotify.exe", 0.3, false, true}, {"", 0.2, false, false}, {"discord.exe", 0.5, true, false}, {"Discord.exe", 0.9, false, true}, {"game-win64.EXE", 1, false, true}}, games)
+	got := []string{}
+	for _, x := range c {
+		got = append(got, fmt.Sprintf("%s=%d/%v/%v", x.Name, x.Volume, x.Muted, x.Active))
+	}
+	if s := strings.Join(got, " "); s != "My Game=100/false/true Discord=90/false/true Spotify=30/false/true System sounds=20/false/false" {
+		t.Error(s)
+	}
+	a, _ := testApp(t)
+	v, m := 101, true
+	for _, o := range []mixerOrder{{}, {Volume: &v}, {Volume: &v, Muted: &m}} {
+		if a.mixerDo(o) == nil {
+			t.Error("accepted", o)
+		}
+	}
+}
+
+func TestUpNext(t *testing.T) {
+	now := time.Date(2030, 1, 10, 20, 0, 0, 0, time.UTC)
+	var partway []map[string]any
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		if r.Header.Get("Authorization") != "Bearer secret" {
+			w.WriteHeader(401)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/alerts/") {
+			w.Write([]byte(`[{"meta_id":"a","name":"Show A","poster":"https://x.example/a.jpg","season":2,"episode":6,"title":"Six","released":"` + time.Now().Format(time.RFC3339) + `"},{"meta_id":"a","name":"Show A","season":2,"episode":5,"released":"2030-01-03T00:00:00+00:00"}]`))
+			return
+		}
+		json.NewEncoder(w).Encode(partway)
+	}))
+	defer srv.Close()
+	partway = []map[string]any{{"meta_id": "a", "title": "Show A", "season": 2, "episode": 4}, {"meta_id": "m", "title": "Movie", "position": 600, "duration": 6000, "percent": 10, "poster": "javascript:x"}}
+	a, _ := testApp(t)
+	a.refreshUpNext(srv.Client())
+	if hits != 0 || a.state.UpNextNote == "" {
+		t.Error("asked without a key")
+	}
+	key, _ := protect([]byte("secret"))
+	a.changeConfig(func(c *Config) error { c.TrackerURL, c.TrackerKey = srv.URL+"/", key; return nil })
+	a.refreshUpNext(srv.Client())
+	u := a.state.UpNext
+	if len(u) != 2 || u[0].Line != "S2 E5 and 1 more" || !u[0].New || u[0].Detail != "New today" || u[1].Detail != "1 h 30 min left" || u[1].Poster != "" || u[1].Line != "" {
+		t.Errorf("%+v", u)
+	}
+	bad, _ := protect([]byte("wrong"))
+	a.changeConfig(func(c *Config) error { c.TrackerKey = bad; return nil })
+	a.refreshUpNext(srv.Client())
+	if !strings.Contains(a.state.UpNextNote, "rejected") {
+		t.Error(a.state.UpNextNote)
+	}
+	if s := since("2030-01-09T03:00:00Z", now); s != "New yesterday" {
+		t.Error(s)
+	}
+}
+
+func TestStrip(t *testing.T) {
+	t.Setenv("COMMAND_CENTER_DIR", t.TempDir())
+	os.MkdirAll(dataDir(), 0o700)
+	b, _ := json.Marshal(Config{Ver: 4, Port: 1, Services: []Service{{"My tracker", "http://my-server:1"}}, Panels: []Panel{{ID: "a", Type: "clock", Col: 1, Row: 1, W: 4, H: 12}, {ID: "b", Type: "clock", Col: 5, Row: 1, W: 15, H: 6}, {ID: "c", Type: "clock", Col: 5, Row: 10, W: 15, H: 3}, {ID: "d", Type: "clock", Col: 20, Row: 1, W: 5, H: 12}}})
+	os.WriteFile(configPath(), b, 0o600)
+	c, err := loadConfig()
+	if err != nil || len(c.Panels) != 6 || c.TrackerURL != "http://my-server:1" {
+		t.Fatal(err, c)
+	}
+	m, u := c.Panels[4], c.Panels[5]
+	if m.Type != "mixer" || m.Col != 5 || m.Row != 7 || m.W != 7 || m.H != 3 || u.Type != "upnext" || u.Col != 12 || u.W != 8 {
+		t.Errorf("%+v %+v", m, u)
 	}
 }

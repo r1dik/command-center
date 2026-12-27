@@ -20,6 +20,8 @@ It's written in Go with no third-party packages. The window is Microsoft Edge in
 
 - **Updates:** a button appears when a new release is out. It checks when it opens and every 15 minutes, or when you press **Settings > Check for updates**. Nothing updates until you press it, and downloads are checked against the fingerprint GitHub publishes.
 - **Now playing:** follows whichever player started last, such as Spotify or YouTube in a browser. It shows as a bar at the top, or as a large panel with seek, shuffle and repeat when the layout has one (panel type `media`).
+- **Volume mixer:** a panel of type `mixer` has a slider for each program. Scroll or drag to change it, click the name to mute. While a game page is open it moves to the bottom so you can still reach it.
+- **Up next:** a panel of type `upnext` shows new episodes and titles partway through, from a media tracker that offers `/continue-watching` and `/alerts/new-episodes`. Its key is encrypted by Windows.
 - **Games:** in Settings, add a line like `Name | Program.exe | https://page-to-open`.
 - **CPU temperature and case fans:** Windows can't read these without a driver. Command Center picks them up from LibreHardwareMonitor if its remote web server is on.
 - **What Claude can do:** change panels, watched services and games, and create, set up and start AMP servers. It can't delete or restart a server, restart containers or accept a game's license.

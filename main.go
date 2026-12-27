@@ -87,6 +87,8 @@ func runDashboard(mode string) error {
 	if mode != "demo" {
 		go app.updateLoop()
 		go mediaLoop(app)
+		go mixerLoop(app)
+		go app.upNextLoop()
 	}
 	if window {
 		start := time.Now()

@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	configVer = 4
+	configVer = 5
 	gridCols  = 24
 	gridRows  = 12
 	maxPanels = 40
@@ -59,6 +59,8 @@ type Config struct {
 	LHMURL     string    `json:"lhmUrl"`
 	AgentURL   string    `json:"agentUrl"`
 	AgentToken string    `json:"agentToken"`
+	TrackerURL string    `json:"trackerUrl,omitempty"`
+	TrackerKey []byte    `json:"trackerKey,omitempty"` // encrypted by Windows for this user account
 	Services   []Service `json:"services"`
 	Games      []Game    `json:"games"`
 	Panels     []Panel   `json:"panels"`
@@ -166,8 +168,26 @@ func loadConfig() (*Config, error) {
 	}
 	if c.Ver < 4 { // 0.4 added the now playing panel; use blank space if there is enough
 		p := Panel{ID: "now-playing", Type: "media"}
-		if indexPanel(c.Panels, p.ID) < 0 && fitBlank(&p, c.Panels) {
+		if indexPanel(c.Panels, p.ID) < 0 && fitBlank(&p, c.Panels, 5, 11, 4, 7) {
 			c.Panels = append(c.Panels, p)
+		}
+		c.Ver = 4
+	}
+	if c.Ver < 5 { // 0.5 added the mixer and up next: side by side in one blank strip, if there is one
+		for _, s := range c.Services {
+			if c.TrackerURL == "" && strings.Contains(strings.ToLower(s.Name), "tracker") && strings.HasPrefix(s.URL, "http") {
+				c.TrackerURL = s.URL
+			}
+		}
+		strip := Panel{Type: "mixer"}
+		if fitBlank(&strip, c.Panels, 10, 24, 3, 5) {
+			mix, next := strip, strip
+			mix.ID, mix.Title, mix.W = "mixer", "Volume", strip.W/2
+			next.ID, next.Type, next.Title, next.Col, next.W = "up-next", "upnext", "Up next", strip.Col+mix.W, strip.W-mix.W
+			c.Panels = append(c.Panels, mix, next)
+		} else if fitBlank(&strip, c.Panels, 5, 9, 3, 5) {
+			strip.ID, strip.Title = "mixer", "Volume"
+			c.Panels = append(c.Panels, strip)
 		}
 		c.Ver = configVer
 		return c, writeJSON(configPath(), c)
@@ -241,7 +261,7 @@ func checkPanel(p *Panel) error {
 		if p.Type == "chart" && len(p.Metrics) > 3 {
 			return errors.New("a chart takes at most 3 metrics; add a second chart for more")
 		}
-	case "services", "containers", "clock", "game", "amp", "media":
+	case "services", "containers", "clock", "game", "amp", "media", "mixer", "upnext":
 	case "note":
 		if p.Text == "" {
 			return errors.New("a note panel needs text")
@@ -277,13 +297,13 @@ func overlaps(a, b Panel) bool {
 	return a.Col < b.Col+b.W && b.Col < a.Col+a.W && a.Row < b.Row+b.H && b.Row < a.Row+a.H
 }
 
-// fitBlank gives p the largest blank area on the first screen, up to 11 by 7.
-func fitBlank(p *Panel, others []Panel) bool {
+// fitBlank gives p the largest blank area on the first screen, within these sizes.
+func fitBlank(p *Panel, others []Panel, minW, maxW, minH, maxH int) bool {
 	best := *p
 	for row := 1; row <= gridRows; row++ {
 		for col := 1; col <= gridCols; col++ {
-			for w := 5; w <= 11 && col+w-1 <= gridCols; w++ {
-				for h := 4; h <= 7 && row+h-1 <= gridRows; h++ {
+			for w := minW; w <= maxW && col+w-1 <= gridCols; w++ {
+				for h := minH; h <= maxH && row+h-1 <= gridRows; h++ {
 					q := *p
 					q.Col, q.Row, q.W, q.H = col, row, w, h
 					if w*h <= best.W*best.H {

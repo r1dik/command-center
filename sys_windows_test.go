@@ -2,9 +2,11 @@ package main
 
 import (
 	"encoding/binary"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 	"unsafe"
@@ -140,5 +142,85 @@ func TestMediaCommands(t *testing.T) {
 	details(s, &n, nil)
 	if n.Length != 200 {
 		t.Errorf("player unreadable afterwards: %+v", n)
+	}
+}
+
+// TestMixer sets and mutes the overall volume and its own, then, where Windows lists programs'
+// sounds (Wine doesn't), checks that its own slider appears.
+func TestMixer(t *testing.T) {
+	d := openSound()
+	if d == nil {
+		t.Skip("no sound service here")
+	}
+	if len(readMixer(d, nil)) == 0 {
+		t.Skip("no sound output here")
+	}
+	wav := filepath.Join(os.TempDir(), "hum.wav")
+	n := uint32(48000 * 2 * 4)
+	h := []byte("RIFF\x00\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x80\xbb\x00\x00\x00\x77\x01\x00\x02\x00\x10\x00data\x00\x00\x00\x00")
+	binary.LittleEndian.PutUint32(h[4:], n+36)
+	binary.LittleEndian.PutUint32(h[40:], n)
+	os.WriteFile(wav, append(h, make([]byte, n)...), 0o600)
+	name, _ := syscall.UTF16PtrFromString(wav)
+	play := syscall.NewLazyDLL("winmm.dll").NewProc("PlaySoundW")
+	play.Call(uintptr(unsafe.Pointer(name)), 0, 0x20009) // in the background, on repeat
+	defer play.Call(0, 0, 0)
+	time.Sleep(1500 * time.Millisecond)
+
+	if v := overall(d); v.call(7, uintptr(math.Float32bits(0.5)), 0) != nil || v.float(9) != 0.5 {
+		if syscall.NewLazyDLL("ntdll.dll").NewProc("wine_get_version").Find() == nil {
+			t.Log("Wine can't change the overall volume")
+		} else {
+			t.Error("can't change the overall volume")
+		}
+	} else {
+		testOverall(t, d)
+	}
+
+	dev, err := d.object(4, 0, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mgr, err := dev.activate(&iidSessionManager2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine, err := mgr.object(4, 0, 0) // this program's own volume
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine.call(3, uintptr(math.Float32bits(0.25)), 0)
+	mine.call(5, 1, 0)
+	if v, m := mine.float(4), mine.yes(6); v != 0.25 || !m {
+		t.Errorf("own volume: %v, muted %v", v, m)
+	}
+	mine.call(5, 0, 0)
+
+	if _, err := mgr.object(5); err != nil {
+		t.Skip("this Windows can't list programs' sounds:", err)
+	}
+	me := strings.ToLower(filepath.Base(os.Args[0]))
+	v := 60
+	setSound(d, mixerOrder{ID: me, Volume: &v})
+	for _, c := range readMixer(d, nil) {
+		if c.ID == me && c.Volume == v {
+			return
+		}
+	}
+	t.Errorf("no slider for this program: %+v", readMixer(d, nil))
+}
+
+func testOverall(t *testing.T, d *com) {
+	for _, v := range []int{35, 80} {
+		setSound(d, mixerOrder{Volume: &v})
+		if c := readMixer(d, nil)[0]; c.Volume != v {
+			t.Errorf("overall: set %d, got %+v", v, c)
+		}
+	}
+	for _, m := range []bool{true, false} {
+		setSound(d, mixerOrder{Muted: &m})
+		if c := readMixer(d, nil)[0]; c.Muted != m {
+			t.Errorf("overall: mute %v, got %+v", m, c)
+		}
 	}
 }
