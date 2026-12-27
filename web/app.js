@@ -458,7 +458,7 @@ const solids = {};
 function previewWall() {
   const s = F.background.value; $("#solid-row").hidden = s === "off"; if (s !== "off") F.solid.value = solids[s];
   $("#pick").hidden = F.backgroundFrom.value !== "picture"; const w = state?.wallpaper;
-  $("#wall-note").textContent = s === "off" ? "" : !w ? (F.backgroundFrom.value === "picture" ? "Choose a picture to use." : "No Wallpaper Engine wallpaper found for this screen.")
+  $("#wall-note").textContent = s === "off" ? "" : !w ? (F.backgroundFrom.value === "picture" ? "Choose a picture to use." : /waiting for the game/.test(state?.wallpaperNote) ? "Waiting for your game to close, then it takes a picture of the wallpaper." : "No Wallpaper Engine wallpaper found for this screen.")
     : `Showing ${w.title || "the picture"}${w.from === "preview" ? ", from its small preview, so Clear looks soft" : ""}.`;
   backdrop(s, solids[s]);
 }

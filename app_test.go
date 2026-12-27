@@ -644,15 +644,26 @@ func TestUpNextOrder(t *testing.T) {
 
 func TestWallpaperEngine(t *testing.T) {
 	d := t.TempDir()
-	conf := `{"me":{"general":{"wallpaperconfig":{"selectedwallpapers":{"//?/DISPLAY#AAA1#5&1#{x}":{"file":"C:/a/scene.pkg"},"//?/DISPLAY#BBB2#5&2#{x}":{"file":"` + filepath.ToSlash(d) + `/scene.pkg"}}}}}}`
-	if f := selectedWallpaper([]byte(conf), []string{`\\?\DISPLAY#BBB2#5&2#{X}`}); f != filepath.ToSlash(d)+"/scene.pkg" {
-		t.Error(f)
+	conf := "\xef\xbb\xbf" + `{"me":{"general":{"wallpaperconfig":{"selectedwallpapers":{"//?/DISPLAY#AAA1#5&1#{x}":{"file":"one"},"//?/DISPLAY#BBB2#5&2#{x}":{"file":"two"}}}}}}`
+	saved, err := savedWallpapers([]byte(conf))
+	if err != nil || len(saved) != 2 {
+		t.Fatal(saved, err)
 	}
-	if f := selectedWallpaper([]byte(conf), []string{"other"}); f != "" {
-		t.Error("guessed", f)
-	}
-	if f := selectedWallpaper([]byte(`{"a":{"selectedwallpapers":{"Monitor0":"x.mp4"}}}`), nil); f != "x.mp4" {
-		t.Error("one wallpaper for all screens", f)
+	for _, c := range []struct {
+		saved map[string]string
+		s     screen
+		want  string
+	}{
+		{saved, screen{names: []string{`\\?\DISPLAY#BBB2#5&2#{X}`}}, "two name"},
+		{saved, screen{names: []string{`\\?\DISPLAY#BBB2#7&9#{X}`}}, "two model"},
+		{saved, screen{names: []string{"other"}}, " "},
+		{map[string]string{"Monitor0": "a", "Monitor2": "b"}, screen{index: 2}, "b number"},
+		{map[string]string{"Layout[0,0]": "a", "Layout[-3440,120]": "b"}, screen{left: -3440, top: 120, index: -1}, "b position"},
+		{map[string]string{"anything": "a"}, screen{index: -1}, "a only one"},
+	} {
+		if f, how := pickWallpaper(c.saved, c.s); f+" "+how != c.want {
+			t.Errorf("%+v: %s %s", c.s, f, how)
+		}
 	}
 	os.WriteFile(d+"/preview.gif", []byte("GIF89a"), 0o600)
 	os.WriteFile(d+"/project.json", []byte(`{"title":"Sea","type":"scene","file":"scene.json","preview":"../../secret.jpg"}`), 0o600)
@@ -702,11 +713,11 @@ func TestBackground(t *testing.T) {
 	if c, m := do(t, "POST", s.URL+"/api/background-picture", b.String(), h); c != 200 || a.cfg.BackgroundFrom != "picture" {
 		t.Error(c, m)
 	}
-	a.setWallpaper(&Wallpaper{ID: "abc", Kind: "image"}, wallpaperFile{path: ownPicture()})
+	a.setWallpaper(&Wallpaper{ID: "abc", Kind: "image"}, wallpaperFile{path: ownPicture()}, "")
 	if c, m := do(t, "GET", s.URL+"/api/wallpaper/abc", "", h); c != 200 || m != b.String() {
 		t.Error(c)
 	}
-	a.setWallpaper(&Wallpaper{ID: "bad", Kind: "image"}, wallpaperFile{path: configPath()})
+	a.setWallpaper(&Wallpaper{ID: "bad", Kind: "image"}, wallpaperFile{path: configPath()}, "")
 	if c, _ := do(t, "GET", s.URL+"/api/wallpaper/bad", "", h); c != 404 {
 		t.Error("served something that isn't a picture")
 	}

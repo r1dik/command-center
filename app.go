@@ -51,25 +51,26 @@ type GameState struct {
 }
 
 type State struct {
-	Time       int64              `json:"time"`
-	Metrics    map[string]float64 `json:"metrics"`
-	GPUName    string             `json:"gpuName,omitempty"`
-	Services   []ServiceState     `json:"services"`
-	Containers []Container        `json:"containers"`
-	Servers    []GameServer       `json:"servers"`
-	ServerNote string             `json:"serverNote,omitempty"`
-	Agent      string             `json:"agent"` // off, ok, or an error message
-	Games      []GameState        `json:"games"`
-	Media      *NowPlaying        `json:"media,omitempty"`
-	Wallpaper  *Wallpaper         `json:"wallpaper,omitempty"`
-	Mixer      []Channel          `json:"mixer"`
-	UpNext     []UpNext           `json:"upNext"`
-	UpNextNote string             `json:"upNextNote,omitempty"`
-	Update     *UpdateState       `json:"update,omitempty"`
-	Version    string             `json:"version"`
-	Helper     string             `json:"helperVersion,omitempty"`
-	Gaming     bool               `json:"gaming"`
-	Interval   int                `json:"interval"`
+	Time          int64              `json:"time"`
+	Metrics       map[string]float64 `json:"metrics"`
+	GPUName       string             `json:"gpuName,omitempty"`
+	Services      []ServiceState     `json:"services"`
+	Containers    []Container        `json:"containers"`
+	Servers       []GameServer       `json:"servers"`
+	ServerNote    string             `json:"serverNote,omitempty"`
+	Agent         string             `json:"agent"` // off, ok, or an error message
+	Games         []GameState        `json:"games"`
+	Media         *NowPlaying        `json:"media,omitempty"`
+	Wallpaper     *Wallpaper         `json:"wallpaper,omitempty"`
+	WallpaperNote string             `json:"wallpaperNote,omitempty"`
+	Mixer         []Channel          `json:"mixer"`
+	UpNext        []UpNext           `json:"upNext"`
+	UpNextNote    string             `json:"upNextNote,omitempty"`
+	Update        *UpdateState       `json:"update,omitempty"`
+	Version       string             `json:"version"`
+	Helper        string             `json:"helperVersion,omitempty"`
+	Gaming        bool               `json:"gaming"`
+	Interval      int                `json:"interval"`
 }
 
 type frameCheck struct {

@@ -1,9 +1,12 @@
 package main
 
 import (
+	"fmt"
 	"image"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -26,6 +29,7 @@ var (
 	pCreateDIB       = gdi32.NewProc("CreateDIBSection")
 	pSelectObject    = gdi32.NewProc("SelectObject")
 	pDeleteObject    = gdi32.NewProc("DeleteObject")
+	pImageName       = kernel32.NewProc("QueryFullProcessImageNameW")
 	pMonitorFromRect = user32.NewProc("MonitorFromRect")
 )
 
@@ -42,38 +46,71 @@ func registryText(key, name string) string {
 
 var enginePath string
 
-// wallpaperEngineConfig finds Wallpaper Engine's settings file, or returns "".
-func wallpaperEngineConfig() string {
-	if enginePath != "" {
-		return enginePath
-	}
-	var dirs []string
-	if p := registryText(`Software\WallpaperEngine`, "installPath"); p != "" {
-		dirs = append(dirs, p, filepath.Dir(p))
-	}
-	const tail = `steamapps\common\wallpaper_engine`
-	if p := registryText(`Software\Valve\Steam`, "SteamPath"); p != "" {
-		dirs = append(dirs, filepath.Join(filepath.FromSlash(p), tail))
-	}
-	mask, _, _ := pLogicalDrives.Call()
-	for i := 0; i < 26; i++ {
-		d := string(rune('A'+i)) + `:\`
-		if p, _ := syscall.UTF16PtrFromString(d); mask&(1<<i) != 0 {
-			if t, _, _ := pDriveType.Call(uintptr(unsafe.Pointer(p))); t == 3 {
-				for _, lib := range []string{`Program Files (x86)\Steam`, "SteamLibrary", "Steam", `Games\SteamLibrary`, `Games\Steam`} {
-					dirs = append(dirs, d+filepath.Join(lib, tail))
-				}
+// runningFrom returns the folder a program was started from. Only used for Wallpaper Engine.
+func runningFrom(names ...string) string {
+	for pid, exe := range processMap() {
+		for _, n := range names {
+			if !strings.EqualFold(exe, n) {
+				continue
+			}
+			h, err := syscall.OpenProcess(0x1000, false, pid) // may ask for its name, nothing more
+			if err != nil {
+				continue
+			}
+			var buf [1024]uint16
+			size := uint32(len(buf))
+			ok, _, _ := pImageName.Call(uintptr(h), 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size)))
+			syscall.CloseHandle(h)
+			if ok != 0 {
+				return filepath.Dir(syscall.UTF16ToString(buf[:]))
 			}
 		}
 	}
-	for _, d := range dirs {
-		f := filepath.Join(d, "config.json")
-		if _, err := os.Stat(f); err == nil && strings.EqualFold(filepath.Base(d), "wallpaper_engine") {
-			enginePath = f
-			return f
+	return ""
+}
+
+var libraryPath = regexp.MustCompile(`"path"\s+"([^"]+)"`)
+
+// wallpaperEngineConfig finds Wallpaper Engine's settings file, or says where it looked.
+func wallpaperEngineConfig() (string, []string) {
+	if enginePath != "" {
+		if _, err := os.Stat(enginePath); err == nil {
+			return enginePath, nil
+		}
+		enginePath = ""
+	}
+	var dirs []string
+	add := func(d string) {
+		if d != "" && !slices.Contains(dirs, d) {
+			dirs = append(dirs, d)
 		}
 	}
-	return ""
+	if d := runningFrom("wallpaper64.exe", "wallpaper32.exe"); d != "" {
+		add(d)
+		add(filepath.Dir(d)) // some of its programs live in a bin folder
+	}
+	if p := registryText(`Software\WallpaperEngine`, "installPath"); p != "" {
+		add(p)
+		add(filepath.Dir(p))
+	}
+	const tail = `steamapps\common\wallpaper_engine`
+	if p := registryText(`Software\Valve\Steam`, "SteamPath"); p != "" {
+		steam := filepath.FromSlash(p)
+		add(filepath.Join(steam, tail))
+		b, _ := os.ReadFile(filepath.Join(steam, `steamapps\libraryfolders.vdf`))
+		for _, m := range libraryPath.FindAllSubmatch(b, 32) {
+			add(filepath.Join(strings.ReplaceAll(string(m[1]), `\\`, `\`), tail))
+		}
+	}
+	add(filepath.Join(os.Getenv("ProgramFiles(x86)"), "Steam", tail))
+	for _, d := range dirs {
+		f := filepath.Join(d, "config.json")
+		if _, err := os.Stat(f); err == nil {
+			enginePath = f
+			return f, nil
+		}
+	}
+	return "", dirs
 }
 
 func dashboardMonitor() (rect, bool) {
@@ -83,12 +120,16 @@ func dashboardMonitor() (rect, bool) {
 	return pickMonitor(foundRects)
 }
 
-// displayNames lists what the dashboard's screen may be called in Wallpaper Engine's settings.
-func displayNames() []string {
+func thisScreen() screen {
 	r, ok := dashboardMonitor()
 	if !ok {
-		return nil
+		return screen{index: -1}
 	}
+	return screen{names: displayNames(r), index: slices.Index(foundRects, r), left: int(r.L), top: int(r.T)}
+}
+
+// displayNames lists Windows' names for a screen.
+func displayNames(r rect) []string {
 	h, _, _ := pMonitorFromRect.Call(uintptr(unsafe.Pointer(&r)), 2)
 	var info struct {
 		size          uint32
@@ -119,6 +160,7 @@ var (
 	wallTarget rect
 	wallNames  map[uint32]string
 	wallFound  uintptr
+	wallOthers []rect
 	wallCB     = syscall.NewCallback(func(h, _ uintptr) uintptr {
 		var pid uint32
 		pWindowProcess.Call(h, uintptr(unsafe.Pointer(&pid)))
@@ -127,6 +169,9 @@ var (
 		}
 		var r rect
 		if ok, _, _ := pWindowRect.Call(h, uintptr(unsafe.Pointer(&r))); ok == 0 || r != wallTarget {
+			if len(wallOthers) < 8 {
+				wallOthers = append(wallOthers, r)
+			}
 			return 1
 		}
 		wallFound = h
@@ -135,13 +180,13 @@ var (
 )
 
 // photographWallpaper asks Windows to draw the wallpaper window on the dashboard's screen into
-// a picture, even though the dashboard covers it. It returns nil if that isn't possible.
-func photographWallpaper() *image.RGBA {
+// a picture, even though the dashboard covers it. Without one, it says why.
+func photographWallpaper() (*image.RGBA, string) {
 	target, ok := dashboardMonitor()
 	if !ok {
-		return nil
+		return nil, "no ultrawide screen found"
 	}
-	wallTarget, wallNames, wallFound = target, processMap(), 0
+	wallTarget, wallNames, wallFound, wallOthers = target, processMap(), 0, nil
 	for _, class := range []string{"Progman", "WorkerW"} {
 		c, _ := syscall.UTF16PtrFromString(class)
 		for h, _, _ := pFindWindowEx.Call(0, 0, uintptr(unsafe.Pointer(c)), 0); h != 0 && wallFound == 0; h, _, _ = pFindWindowEx.Call(0, h, uintptr(unsafe.Pointer(c)), 0) {
@@ -149,15 +194,18 @@ func photographWallpaper() *image.RGBA {
 		}
 	}
 	if wallFound == 0 {
-		return nil
+		return nil, fmt.Sprintf("no wallpaper window covers %v; others: %v", target, wallOthers)
 	}
 	h, out := wallFound, make(chan *image.RGBA, 1)
 	go func() { out <- photograph(h, int(target.R-target.L), int(target.B-target.T)) }()
 	select {
 	case img := <-out:
-		return img
-	case <-time.After(5 * time.Second): // it isn't responding; leave it be
-		return nil
+		if img == nil {
+			return nil, "Windows wouldn't draw the wallpaper"
+		}
+		return img, "taken"
+	case <-time.After(5 * time.Second): // leave it be
+		return nil, "the wallpaper didn't respond"
 	}
 }
 

@@ -34,6 +34,6 @@ func mediaLoop(*App) {}
 
 func mixerLoop(*App) {}
 
-func wallpaperEngineConfig() string    { return "" }
-func displayNames() []string           { return nil }
-func photographWallpaper() *image.RGBA { return nil }
+func wallpaperEngineConfig() (string, []string)  { return "", nil }
+func thisScreen() screen                         { return screen{} }
+func photographWallpaper() (*image.RGBA, string) { return nil, "windows only" }

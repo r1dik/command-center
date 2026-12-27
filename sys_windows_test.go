@@ -238,6 +238,15 @@ func TestPhotograph(t *testing.T) {
 		t.Fatal("no picture")
 	}
 	_, blank := look(img)
-	t.Log("blank:", blank, "names:", displayNames(), "engine:", wallpaperEngineConfig())
-	photographWallpaper()
+	conf, looked := wallpaperEngineConfig()
+	_, why := photographWallpaper()
+	t.Logf("blank %v, screen %+v, engine %q in %v, photo: %s", blank, thisScreen(), conf, looked, why)
+	if d := runningFrom(filepath.Base(os.Args[0])); !strings.EqualFold(d, filepath.Dir(os.Args[0])) {
+		t.Errorf("started from %q, not %q", d, os.Args[0])
+	}
+	if n := displayNames(rect{0, 0, 100, 100}); len(n) == 0 {
+		t.Error("no name for the main screen")
+	} else {
+		t.Log("main screen:", n)
+	}
 }
