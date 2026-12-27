@@ -70,9 +70,8 @@ func openSniffer(path, drive string) error {
 	if w := dashboardWindows(); len(w) > 0 {
 		owner = w[0]
 	}
-	text := func(s string) uintptr { p, _ := syscall.UTF16PtrFromString(s); return uintptr(unsafe.Pointer(p)) }
 	// No quotes around the drive: a backslash before a quote would swallow it.
-	r, _, err := pShellExecute.Call(owner, text("runas"), text(path), text("scan "+drive), text(filepath.Dir(path)), 1)
+	r, _, err := pShellExecute.Call(owner, wideText("runas"), wideText(path), wideText("scan "+drive), wideText(filepath.Dir(path)), 1)
 	if r > 32 {
 		return nil
 	}

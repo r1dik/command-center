@@ -462,6 +462,20 @@ $("#check").onclick = async () => {
 // ---- settings ----
 const form = $("#form"), F = form.elements;
 const solids = {};
+// One list for each game that has a program to watch, then what to go back to and on which screen.
+function colorForm(s) {
+  const box = $("#colors"), games = (s.games || []).filter(g => g.exes.length), ps = s.colorProfiles || [], c = s.colors || {}; box.hidden = !games.length || !ps.length; if (box.hidden) return;
+  const pick = (label, value, options, mark) => {
+    const l = el("label", "", label + " "), q = el("select"); mark(q);
+    if (value && !options.some(o => o[0] === value)) options = [...options, [value, value + " (missing)"]];
+    for (const [v, t] of options) { const o = el("option", "", t); o.value = v; q.append(o); } q.value = value || options[0][0]; l.append(q); return l;
+  };
+  const same = {}; for (const p of ps) same[p.name] = (same[p.name] || 0) + 1;
+  const names = ps.map(p => [p.file, same[p.name] > 1 ? `${p.name} (${p.file})` : p.name]);
+  $("div", box).replaceChildren(...games.map(g => pick(g.name, c.games?.[g.name], [["", "Don't change it"], ...names], q => q.dataset.game = g.name)),
+    pick("Go back to", c.normal, [["", "Choose one"], ...names], q => q.dataset.normal = ""),
+    pick("Screen", c.screen, [["", "Main screen" + (s.colorScreens?.find(x => x.main) ? ` (${s.colorScreens.find(x => x.main).name})` : "")], ...(s.colorScreens || []).filter(x => !x.main).map(x => [x.id, x.name])], q => q.dataset.screenPick = ""));
+}
 function previewWall() {
   const s = F.background.value; $("#solid-row").hidden = s === "off"; if (s !== "off") F.solid.value = solids[s];
   $("#pick").hidden = F.backgroundFrom.value !== "picture"; const w = state?.wallpaper;
@@ -488,6 +502,7 @@ $("#open-settings").onclick = attempt(async () => {
   const quiet = s.alwaysMuted || [], sounds = [...quiet, ...(state?.mixer || []).filter(c => c.id && c.id !== "system" && !quiet.some(q => q.id === c.id))].sort((a, b) => a.name.localeCompare(b.name));
   $("#muted div").replaceChildren(...sounds.map(c => { const l = el("label", "check"), i = el("input"); i.type = "checkbox"; i.value = c.id; i.checked = quiet.some(q => q.id === c.id); l.append(i, " " + c.name); return l; }));
   if (!sounds.length) $("#muted div").append(el("p", "hint", "Programs show up here once they've made a sound."));
+  colorForm(s);
   if (!F.backgroundFrom.value) F.backgroundFrom.value = "wallpaper";
   for (const k of ["startup", "keepOffGPU", "keepOffVCache"]) F[k].checked = s[k];
   F.games.value = (s.games || []).map(x => `${x.name} | ${x.exes.join(", ")} | ${x.url}${x.options ? " | " + x.options : ""}`).join("\n"); F.agentToken.value = ""; F.agentToken.placeholder = s.hasToken ? "Saved. Leave empty to keep it" : "";
@@ -500,6 +515,8 @@ $("#save").onclick = async () => {
   s.games = F.games.value.split("\n").filter(l => l.trim()).map(l => { const [name = "", exes = "", ...u] = l.split("|"); return { name: name.trim(), exes: exes.split(",").map(x => x.trim()).filter(Boolean), url: (u[0] || "").trim(), options: u.slice(1).join(" ").trim() }; });
   for (const k of ["gameMode", "lhmUrl", "sniffer", "agentUrl", "agentToken", "trackerUrl", "trackerKey", "background", "backgroundFrom"]) s[k] = F[k].value.trim();
   for (const k of ["startup", "keepOffGPU", "keepOffVCache"]) s[k] = F[k].checked;
+  const box = $("#colors");
+  if (!box.hidden) { s.colors = { screen: $("[data-screen-pick]", box).value, normal: $("[data-normal]", box).value, games: {} }; for (const g of box.querySelectorAll("[data-game]")) s.colors.games[g.dataset.game] = g.value; }
   s.alwaysMuted = [...document.querySelectorAll("#muted input:checked")].map(i => ({ id: i.value }));
   s.solidBlur = solids.blur; s.solidClear = solids.clear;
   try { await post("/api/settings", s); $("#settings").close(); toast("Settings saved"); } catch (e) { $("#form-error").textContent = e.message; }

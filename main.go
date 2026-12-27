@@ -93,6 +93,7 @@ func runDashboard(mode string) error {
 		go mixerLoop(app)
 		go app.upNextLoop()
 		go app.wallpaperLoop()
+		go colorLoop(app)
 	}
 	if window {
 		closeWindows() // left behind by a copy that has ended

@@ -85,6 +85,8 @@ func baseTools() []obj {
 		{"name": "set_accent", "annotations": rw, "description": "Change the accent color.", "inputSchema": schema(obj{"color": str("Hex color such as #338ced")}, "color")},
 		{"name": "set_always_muted", "annotations": rw, "description": "Set which programs are kept muted at all times and left off the volume mixer. Replaces the list. Unmuting is up to the user.",
 			"inputSchema": schema(obj{"programs": obj{"type": "array", "items": obj{"type": "string"}, "description": "Program files, as in the mixer ids from get_status, such as player.exe"}}, "programs")},
+		{"name": "set_game_colors", "annotations": rw, "description": "Switch the main screen to a Windows color profile while a game runs, and back afterwards. Profiles can be named by file or by the name Windows shows. colorNote in get_status tells how the last switch went.",
+			"inputSchema": schema(obj{"game": str("Game name, as in the game panel"), "profile": str("Profile while it runs, or empty to stop switching"), "normal": str("Profile for the rest of the time")}, "game", "profile")},
 		{"name": "set_background", "annotations": rw, "description": "Choose the background behind the panels: a still of the wallpaper on that screen, blurred or clear, or off.",
 			"inputSchema": schema(obj{"style": obj{"type": "string", "enum": []string{"off", "blur", "clear"}}, "solid": num("How solid the panels are, 1-100. Leave out to keep it."),
 				"from": str("wallpaper to follow this screen, wallpaper:<screen> for another screen's (screens are listed under saved in wallpaperNote, such as wallpaper:Monitor1), or picture for the user's own. Leave out to keep it.")}, "style")},
@@ -233,6 +235,44 @@ func (a *App) callTool(name string, args json.RawMessage) (string, error) {
 		err := a.changeConfig(func(c *Config) error { return setAlwaysMuted(c, in.Programs) })
 		wake(a.mixerWake)
 		return "Always muted: " + strings.Join(in.Programs, ", "), err
+	case "set_game_colors":
+		var in struct{ Game, Profile, Normal string }
+		if json.Unmarshal(args, &in) != nil {
+			return "", errors.New("bad arguments")
+		}
+		ps := colorProfiles()
+		for _, p := range []*string{&in.Profile, &in.Normal} {
+			if *p != "" {
+				f, err := findProfile(ps, *p)
+				if err != nil {
+					return "", err
+				}
+				*p = f
+			}
+		}
+		err := a.changeConfig(func(c *Config) error {
+			next := Colors{c.Colors.Screen, c.Colors.Normal, map[string]string{}}
+			for k, v := range c.Colors.Games {
+				next.Games[k] = v
+			}
+			known := false
+			for _, g := range c.Games {
+				known = known || g.Name == in.Game
+			}
+			if !known {
+				return errors.New("no game with that name")
+			}
+			if next.Games[in.Game] = in.Profile; in.Normal != "" {
+				next.Normal = in.Normal
+			}
+			if err := checkColors(&next); err != nil {
+				return err
+			}
+			c.Colors = next
+			return nil
+		})
+		wake(a.colorWake)
+		return "Saved.", err
 	case "set_background":
 		var bg struct {
 			Style, From string

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -806,5 +807,57 @@ func TestSniffer(t *testing.T) {
 		if c, _ := do(t, "POST", s.URL+"/api/sniff/"+x, "{}", h); c != 400 {
 			t.Error(x, c)
 		}
+	}
+}
+
+func testICC(name string, vcgt []byte) []byte {
+	desc := append(append([]byte("desc\x00\x00\x00\x00"), 0, 0, 0, byte(len(name)+1)), name+"\x00"...)
+	b := make([]byte, 132+24)
+	copy(b[12:], "mntr")
+	copy(b[36:], "acsp")
+	b[131] = 2
+	put := func(at int, sig string, d []byte) {
+		copy(b[at:], sig)
+		binary.BigEndian.PutUint32(b[at+4:], uint32(len(b)))
+		binary.BigEndian.PutUint32(b[at+8:], uint32(len(d)))
+		b = append(b, d...)
+	}
+	put(132, "desc", desc)
+	put(144, "vcgt", vcgt)
+	return b
+}
+
+func TestColors(t *testing.T) {
+	table := []byte("vcgt\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x03\x00\x01\x00\xc0\xff") // one curve: 0, 192, 255
+	b := testICC("Bright", table)
+	r, ok := iccRamp(b)
+	if iccName(b) != "Bright" || !ok || r[0][0] != 0 || r[2][255] != 65535 || r[1][128] < 192*257 {
+		t.Error(iccName(b), ok, r[1][128])
+	}
+	formula := []byte("vcgt\x00\x00\x00\x00\x00\x00\x00\x01")
+	for range 3 {
+		formula = append(formula, 0, 0, 0x80, 0, 0, 0, 0, 0, 0, 1, 0, 0) // gamma 0.5
+	}
+	if r, ok := iccRamp(testICC("F", formula)); !ok || r[0][64] < 32000 || r[0][64] > 33500 {
+		t.Error(ok, r[0][64])
+	}
+	for i := range b { // damaged files
+		iccRamp(b[:i])
+		iccName(b[:i])
+	}
+	games := []Game{{Name: "G", Exes: []string{"Game.exe"}}, {Name: "H", Exes: []string{"h.exe"}}}
+	c := Colors{Normal: "n.icc", Games: map[string]string{"G": "g.icc"}}
+	if c.wantedProfile(games, map[string]bool{"game.exe": true}) != "g.icc" || c.wantedProfile(games, map[string]bool{"h.exe": true}) != "n.icc" {
+		t.Error("wrong profile")
+	}
+	ps := []colorProfile{{"aw.icm", "Alien Screen Color Profile, D6500"}, {"3f.icc", "x"}}
+	if f, _ := findProfile(ps, "alien screen color profile,D6500"); f != "aw.icm" {
+		t.Error(f)
+	}
+	if f, _ := findProfile(ps, "3F.icc"); f != "3f.icc" {
+		t.Error(f)
+	}
+	if checkColors(&Colors{Games: map[string]string{"G": "g.icc"}}) == nil || checkColors(&Colors{Normal: `..\\x.icc`}) == nil || checkColors(&Colors{Games: map[string]string{"G": ""}}) != nil {
+		t.Error("checks")
 	}
 }

@@ -64,6 +64,7 @@ type State struct {
 	Media         *NowPlaying        `json:"media,omitempty"`
 	Wallpaper     *Wallpaper         `json:"wallpaper,omitempty"`
 	WallpaperNote string             `json:"wallpaperNote,omitempty"`
+	ColorNote     string             `json:"colorNote,omitempty"`
 	Mixer         []Channel          `json:"mixer"`
 	UpNext        []UpNext           `json:"upNext"`
 	UpNextNote    string             `json:"upNextNote,omitempty"`
@@ -96,6 +97,7 @@ type App struct {
 	mixerWake  chan struct{}
 	upNextWake chan struct{}
 	wallWake   chan struct{}
+	colorWake  chan struct{}
 	wallFile   wallpaperFile
 	art        artwork
 	artID      string
@@ -112,7 +114,7 @@ type App struct {
 
 func newApp(cfg *Config, demo bool) *App {
 	return &App{cfg: cfg, demo: demo, history: map[string][]Point{}, subs: map[chan []byte]struct{}{},
-		quit: make(chan struct{}), mediaCmd: make(chan mediaOrder), mixerCmd: make(chan mixerOrder), mixerWake: make(chan struct{}, 1), upNextWake: make(chan struct{}, 1), wallWake: make(chan struct{}, 1), state: State{Agent: "off", Metrics: map[string]float64{}, Services: []ServiceState{}, Containers: []Container{}, Games: []GameState{}, Servers: []GameServer{}, Mixer: []Channel{}, UpNext: []UpNext{}}}
+		quit: make(chan struct{}), mediaCmd: make(chan mediaOrder), mixerCmd: make(chan mixerOrder), mixerWake: make(chan struct{}, 1), upNextWake: make(chan struct{}, 1), wallWake: make(chan struct{}, 1), colorWake: make(chan struct{}, 1), state: State{Agent: "off", Metrics: map[string]float64{}, Services: []ServiceState{}, Containers: []Container{}, Games: []GameState{}, Servers: []GameServer{}, Mixer: []Channel{}, UpNext: []UpNext{}}}
 }
 
 func (a *App) stop() { a.once.Do(func() { close(a.quit) }) }

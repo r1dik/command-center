@@ -239,6 +239,9 @@ type settings struct {
 	Startup        bool              `json:"startup"`
 	LHMURL         string            `json:"lhmUrl"`
 	Sniffer        string            `json:"sniffer"`
+	Colors         *Colors           `json:"colors"`
+	ColorProfiles  []colorProfile    `json:"colorProfiles,omitempty"` // read-only, like the next
+	ColorScreens   []colorScreen     `json:"colorScreens,omitempty"`
 	AgentURL       string            `json:"agentUrl"`
 	AgentToken     string            `json:"agentToken,omitempty"` // write-only
 	HasToken       bool              `json:"hasToken"`
@@ -258,7 +261,7 @@ type settings struct {
 func (a *App) getSettings(w http.ResponseWriter, r *http.Request) {
 	c := a.config()
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(settings{c.GameMode, c.OffVCache, c.SoftRender, startsWithWindows(), c.LHMURL, c.Sniffer, c.AgentURL, "", c.AgentToken != "", c.TrackerURL, "", len(c.TrackerKey) > 0, c.Background, c.BackgroundFrom, wallpaperChoices(), c.SolidBlur, c.SolidClear, mutedPrograms(c), c.Services, c.Games})
+	json.NewEncoder(w).Encode(settings{c.GameMode, c.OffVCache, c.SoftRender, startsWithWindows(), c.LHMURL, c.Sniffer, &c.Colors, colorProfiles(), colorScreens(), c.AgentURL, "", c.AgentToken != "", c.TrackerURL, "", len(c.TrackerKey) > 0, c.Background, c.BackgroundFrom, wallpaperChoices(), c.SolidBlur, c.SolidClear, mutedPrograms(c), c.Services, c.Games})
 }
 
 func (a *App) postSettings(r *http.Request) (any, error) {
@@ -325,6 +328,12 @@ func (a *App) postSettings(r *http.Request) (any, error) {
 			return err
 		}
 		c.Sniffer = s.Sniffer
+		if s.Colors != nil {
+			if err := checkColors(s.Colors); err != nil {
+				return err
+			}
+			c.Colors = *s.Colors
+		}
 		muted := []string{}
 		for _, m := range s.AlwaysMuted {
 			muted = append(muted, m.ID)
@@ -348,6 +357,7 @@ func (a *App) postSettings(r *http.Request) (any, error) {
 	}
 	wake(a.upNextWake)
 	wake(a.wallWake)
+	wake(a.colorWake)
 	if s.Startup != startsWithWindows() {
 		return nil, setStartWithWindows(s.Startup)
 	}

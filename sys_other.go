@@ -44,3 +44,8 @@ func launch(path string, options []string) error { return exec.Command(path, opt
 
 func findSniffer() string              { return "" }
 func openSniffer(string, string) error { return errors.New("windows only") }
+
+func colorProfiles() []colorProfile            { return nil }
+func colorScreens() []colorScreen              { return nil }
+func currentProfile(string) string             { return "" }
+func applyProfile(_, _ string) (string, error) { return "", errors.New("windows only") }

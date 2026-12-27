@@ -59,6 +59,7 @@ type Config struct {
 	SoftRender     bool              `json:"keepOffGPU"`
 	LHMURL         string            `json:"lhmUrl"`
 	Sniffer        string            `json:"sniffer,omitempty"` // where SpaceSniffer is, found or typed in Settings
+	Colors         Colors            `json:"colors"`
 	AgentURL       string            `json:"agentUrl"`
 	AgentToken     string            `json:"agentToken"`
 	Background     string            `json:"background"`     // off, blur or clear

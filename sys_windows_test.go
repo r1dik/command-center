@@ -382,3 +382,30 @@ os.WriteFile(filepath.Join(filepath.Dir(e), "note"), []byte(strings.Join(os.Args
 	}
 	t.Fatal("it didn't open")
 }
+
+func TestColorProfile(t *testing.T) {
+	if os.Getenv("MEDIA_TEST") == "" {
+		t.Skip("changes the screen's color profile")
+	}
+	ps, ss := colorProfiles(), colorScreens()
+	t.Logf("%+v", ps)
+	t.Logf("%+v", ss)
+	if len(ps) == 0 {
+		t.Fatal("no profiles")
+	}
+	table := []byte("vcgt\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x03\x00\x01\x00\x90\xff")
+	base, err := os.ReadFile(filepath.Join(profileDir(), ps[0].File))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = base
+	os.WriteFile(filepath.Join(profileDir(), "cctest.icc"), testICC("CC test", table), 0o644)
+	defer os.Remove(filepath.Join(profileDir(), "cctest.icc"))
+	for _, f := range []string{ps[0].File, "cctest.icc", ps[len(ps)-1].File, ps[0].File} {
+		note, err := applyProfile("", f)
+		t.Log(f, "|", note, "|", err)
+		if len(ss) > 0 && err != nil {
+			t.Error(err)
+		}
+	}
+}
