@@ -228,7 +228,12 @@ func checkAction(b []byte) error {
 }
 
 // restart restarts a running game server, or starts one that is stopped.
-func (c *ampClient) restart(ctx context.Context, id string) error {
+func (c *ampClient) restart(ctx context.Context, id string) error { return c.power(ctx, id, false) }
+
+// stop shuts a game server down the way its game does it, so the world is saved.
+func (c *ampClient) stop(ctx context.Context, id string) error { return c.power(ctx, id, true) }
+
+func (c *ampClient) power(ctx context.Context, id string, stop bool) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	is, err := c.instances(ctx)
@@ -238,6 +243,9 @@ func (c *ampClient) restart(ctx context.Context, id string) error {
 	for _, i := range is {
 		if i.InstanceID != id {
 			continue
+		}
+		if stop && i.server().State != "up" {
+			return errors.New(i.server().Name + " isn't running")
 		}
 		if !i.Running {
 			b, err := c.call(ctx, "ADSModule/StartInstance", obj{"InstanceName": i.InstanceName})
@@ -252,7 +260,9 @@ func (c *ampClient) restart(ctx context.Context, id string) error {
 			return errors.New("AMP didn't let this login manage " + i.server().Name)
 		}
 		method := "Core/Restart"
-		if i.AppState == 0 || i.AppState == 100 {
+		if stop {
+			method = "Core/Stop"
+		} else if i.AppState == 0 || i.AppState == 100 {
 			method = "Core/Start"
 		}
 		b, err := c.post(ctx, base, method, s, nil)

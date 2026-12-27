@@ -121,7 +121,7 @@ const MAKE = {
   amp(p, body) {
     return listing(body, st => st.servers, st => st.agent === "off" ? helperText(st) : st.agent !== "ok" && !st.agent.startsWith("Docker") ? st.agent : st.serverNote || "No servers in AMP yet",
       s => [s.name, s.state === "up" ? true : s.state === "failed" ? false : s.state, s.status],
-      s => s.state === "busy" ? "" : s.state === "up" ? confirmButton("Restart", "Restarting", s.name + " is restarting", "/api/restart-server/" + encodeURIComponent(s.id), s.players)
+      s => s.state === "busy" ? "" : s.state === "up" ? both(confirmButton("Restart", "Restarting", s.name + " is restarting", "/api/restart-server/" + encodeURIComponent(s.id), s.players), confirmButton("Stop", "Stopping", s.name + " is stopping", "/api/stop-server/" + encodeURIComponent(s.id), s.players))
         : confirmButton("Start", "Starting", s.name + " is starting", "/api/restart-server/" + encodeURIComponent(s.id)));
   },
   // Small while idle. When a game starts, or a page is opened by hand, the page takes the whole
@@ -180,6 +180,7 @@ function confirmButton(label, busy, done, url, players) {
   });
   return b;
 }
+const both = (...b) => { const s = el("span", "acts"); s.append(...b); return s; };
 function mark(up) {
   if (typeof up === "string") { // neither good nor bad: stopped, or on its way
     const s = svg("svg", { viewBox: "0 0 16 16", class: "mark idle", role: "img", "aria-label": up === "busy" ? "Changing" : "Stopped" });

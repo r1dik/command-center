@@ -105,6 +105,13 @@ func (a *App) handler(port int) http.Handler {
 		}
 		return nil, agentCall(&http.Client{Timeout: 40 * time.Second}, cfg, "POST", "/amp/"+url.PathEscape(r.PathValue("id"))+"/restart", nil, nil)
 	})
+	post("/api/stop-server/{id}", func(r *http.Request) (any, error) {
+		cfg := a.config()
+		if cfg.AgentURL == "" {
+			return nil, errors.New("the server helper isn't set up")
+		}
+		return nil, agentCall(&http.Client{Timeout: 40 * time.Second}, cfg, "POST", "/amp/"+url.PathEscape(r.PathValue("id"))+"/stop", nil, nil)
+	})
 	post("/api/connect-claude", func(*http.Request) (any, error) {
 		exe, err := os.Executable()
 		if err != nil {

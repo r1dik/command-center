@@ -164,6 +164,16 @@ func agentHandler(token string, src *source, amp *ampClient) http.Handler {
 		fmt.Println(time.Now().Format("15:04:05"), "restarted a game server")
 		w.Write([]byte("{}"))
 	})
+	mux.HandleFunc("POST /amp/{id}/stop", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 35*time.Second)
+		defer cancel()
+		if err := amp.stop(ctx, r.PathValue("id")); err != nil {
+			http.Error(w, err.Error(), 502)
+			return
+		}
+		fmt.Println(time.Now().Format("15:04:05"), "stopped a game server")
+		w.Write([]byte("{}"))
+	})
 	mux.HandleFunc("POST /update", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 150*time.Second)
 		defer cancel()

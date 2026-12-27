@@ -66,6 +66,7 @@ li .s{color:var(--dim);font-size:14px;text-align:right;line-height:1.2;flex:0 1 
 .mark.down{color:var(--bad)}.mark.idle{color:var(--dim)}.down~.s{color:var(--bad)}
 li button{position:absolute;right:0;background:var(--panel);padding:4px 11px;font-size:14px;opacity:0}
 li:hover button,li button:focus-visible,li button.sure{opacity:1}
+.acts{position:absolute;right:0;display:flex;gap:6px}.acts button{position:static}.acts:focus-within button{opacity:1}.acts:has(.sure) button:not(.sure){display:none}
 li button.sure{border-color:var(--warn);color:var(--warn)}
 .note{white-space:pre-wrap;overflow:auto;font-size:18px;margin:0}
 .bigclock{font-size:min(60cqh,22cqw);line-height:1;margin:auto 0}
@@ -169,3 +170,4 @@ dialog footer{display:flex;gap:10px}dialog footer span{flex:1}
 @media (max-width:1100px){#grid{display:flex;flex-direction:column}.panel{flex:none;height:290px}#arrange{display:none}#media{position:static;transform:none;max-width:none}header{flex-wrap:wrap}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 #muted{border:1px solid var(--line);border-radius:4px;padding:6px 12px 10px;margin:12px 0}#muted legend{color:var(--dim);padding:0 6px}#muted div{display:grid;grid-template-columns:1fr 1fr;gap:2px 16px}#muted .check{margin:3px 0}
+li:hover:has(.acts) .s,li:has(.acts :focus-visible,.acts .sure) .s{visibility:hidden}

@@ -25,7 +25,7 @@ It's written in Go with no third-party packages. The window is Microsoft Edge in
 - **Background:** a still of your Wallpaper Engine wallpaper on that screen, blurred or clear, or a picture of your own. The **Background** button switches between blurred, clear and off, and Settings has a slider for how solid the panels are. It never moves, so it costs games nothing. For animated scenes it's put together from the wallpaper's own artwork, without the effects. If it follows the wrong screen, pick another one under **Settings > Picture**.
 - **Games:** in Settings, add a line like `Name | Program.exe | https://page-to-open`. When the game starts, its page takes the whole dashboard, with small stats, the music controls and a **Volume** button along the top.
 - **CPU temperature and case fans:** Windows can't read these without a driver. Command Center picks them up from LibreHardwareMonitor if its remote web server is on.
-- **What Claude can do:** change panels, watched services and games, and create, set up and start AMP servers. It can't delete or restart a server, restart containers or accept a game's license.
+- **What Claude can do:** change panels, watched services and games, and create, set up and start AMP servers. It can't stop, restart or delete a server, restart containers or accept a game's license.
 - **Your data:** settings are stored in `%APPDATA%\CommandCenter`. Nothing is sent anywhere except to the addresses you add and to GitHub, to check for updates.
 
 ## Build

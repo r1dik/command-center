@@ -298,10 +298,10 @@ func TestAMP(t *testing.T) {
 	if _, err := c.servers(ctx); err != nil {
 		t.Error("didn't log in again:", err)
 	}
-	if c.restart(ctx, "b") != nil || c.restart(ctx, "c") != nil || c.restart(ctx, "zzz") == nil {
-		t.Error("restart")
+	if c.restart(ctx, "b") != nil || c.restart(ctx, "c") != nil || c.restart(ctx, "zzz") == nil || c.stop(ctx, "b") != nil || c.stop(ctx, "c") == nil {
+		t.Error("restart or stop")
 	}
-	if strings.Join(did, " ") != "/API/ADSModule/Servers/b/API/Core/Restart /API/ADSModule/StartInstance" {
+	if strings.Join(did, " ") != "/API/ADSModule/Servers/b/API/Core/Restart /API/ADSModule/StartInstance /API/ADSModule/Servers/b/API/Core/Stop" {
 		t.Error(did)
 	}
 }
