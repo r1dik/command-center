@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -226,6 +227,8 @@ func testOverall(t *testing.T, d *com) {
 }
 
 func TestPhotograph(t *testing.T) {
+	runtime.LockOSThread() // a window only answers on the thread that made it
+	defer runtime.UnlockOSThread()
 	class, _ := syscall.UTF16PtrFromString("EDIT")
 	words, _ := syscall.UTF16PtrFromString(strings.Repeat("Hello there. ", 200))
 	h, _, _ := user32.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(words)), 0x90000004, 0, 0, 640, 300, 0, 0, 0, 0)

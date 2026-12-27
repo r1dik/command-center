@@ -205,7 +205,7 @@ func photographWallpaper() (*image.RGBA, string) {
 		}
 		return img, "taken"
 	case <-time.After(5 * time.Second): // leave it be
-		return nil, "the wallpaper didn't respond"
+		return nil, wallpaperStuck
 	}
 }
 

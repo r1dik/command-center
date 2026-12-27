@@ -202,6 +202,8 @@ func differs(a, b [48]int) bool {
 	return sum/len(a) > 18
 }
 
+const wallpaperStuck = "the wallpaper didn't respond"
+
 func pictureID(parts ...string) string {
 	h := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
 	return hex.EncodeToString(h[:6])
@@ -297,6 +299,9 @@ func (f *wallpaperFinder) takePhoto(gaming bool) {
 	img, why := photographWallpaper()
 	done()
 	f.photoTrace = why
+	if why == wallpaperStuck {
+		f.photos = false // asking again would only pile up
+	}
 	if img == nil {
 		return
 	}
