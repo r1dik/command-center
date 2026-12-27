@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	version     = "0.6.10"
+	version     = "0.6.11"
 	windowTitle = "Command Center"
 )
 

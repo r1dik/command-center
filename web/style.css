@@ -126,7 +126,7 @@ body.game-open:not(.arranging) header:not(:has(#media:not([hidden]))) nav{margin
 .chan{flex:1 1 0;min-width:78px;max-width:150px;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;justify-items:center;gap:6px}
 .chan:first-child{border-right:1px solid var(--line);padding-right:4px;margin-right:4px}
 .chan output{font-size:17px}.chan.quiet output,.chan.quiet .mute{color:var(--dim)}
-.chan input{appearance:none;writing-mode:vertical-lr;direction:rtl;width:30px;height:100%;min-height:40px;margin:0;padding:0;border:0;background:none;cursor:pointer}
+.chan input{appearance:none;touch-action:none;writing-mode:vertical-lr;direction:rtl;width:30px;height:100%;min-height:40px;margin:0;padding:0;border:0;background:none;cursor:pointer}
 .chan input::-webkit-slider-runnable-track{width:8px;border-radius:4px;background:linear-gradient(to top,var(--accent) var(--p,0%),var(--track) var(--p,0%))}
 .chan input::-webkit-slider-thumb{appearance:none;width:26px;height:12px;margin-left:-9px;border-radius:3px;background:var(--ink)}
 .chan.muted output{text-decoration:line-through;color:var(--dim)}.chan.muted input::-webkit-slider-runnable-track{background:linear-gradient(to top,var(--dim) var(--p,0%),var(--track) var(--p,0%))}.chan.muted input::-webkit-slider-thumb{background:var(--dim)}

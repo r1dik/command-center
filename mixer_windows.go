@@ -222,6 +222,15 @@ func mixerLoop(a *App) {
 		case o := <-a.mixerCmd:
 			setSound(devices, o)
 			heard[o.ID] = time.Now()
+			for more := true; more; { // while a slider is dragged, only follow it
+				select {
+				case o := <-a.mixerCmd:
+					setSound(devices, o)
+					heard[o.ID] = time.Now()
+				case <-time.After(120 * time.Millisecond):
+					more = false
+				}
+			}
 		case <-a.mixerWake:
 		case <-time.After(pause):
 		}

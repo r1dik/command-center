@@ -350,7 +350,7 @@ setInterval(() => { if (!document.hidden) for (const l of live.values()) if (l.t
 const SPEAKER = "M2 6v4h2.5L8 13V3L4.500 6zM10.500 5.500a3.500 3.500 0 0 1 0 5M12.300 3.500a6.300 6.300 0 0 1 0 9".replace(/(\d)00\b/g, "$1");
 const SILENT = "M2 6v4h2.5L8 13V3L4.5 6zM10.5 6l3.500 4M14 6l-3.500 4".replace(/(\d)00\b/g, "$1");
 MAKE.mixer = (p, body, live) => {
-  const desk = el("div", "desk"), empty = el("p", "empty", "No sound output found"), rows = new Map(), more = el("button", "more"); let all = false; body.append(desk, empty);
+  const desk = el("div", "desk"), empty = el("p", "empty", "No sound output found"), rows = new Map(), more = el("button", "more"); let all = false, order = ""; body.append(desk, empty);
   more.onclick = () => { all = !all; live.mixer(state?.mixer); };
   const channel = c => {
     const box = el("div", "chan"), out = el("output"), bar = el("input"), mute = icon(SPEAKER, "", "mute"), name = el("span"); mute.append(name);
@@ -360,7 +360,18 @@ MAKE.mixer = (p, body, live) => {
     const push = async () => { if (r.busy || r.want == null) return; r.busy = true; const v = r.want; r.want = null; try { await post("/api/mixer", { id: c.id, volume: v }); } catch (e) { toast(e.message); } r.busy = false; push(); };
     const show = v => { set(out, v + "%"); bar.style.setProperty("--p", v + "%"); };
     const move = v => { r.want = v; r.until = Date.now() + 1500; show(v); push(); };
-    bar.oninput = () => { r.held = true; move(+bar.value); }; bar.onchange = () => { r.held = false; };
+    bar.oninput = () => move(+bar.value); // keys
+    // Dragging is done here and not by the browser, which lets go or jumps when a page is scaled.
+    let grab = 0;
+    const at = e => { const b = bar.getBoundingClientRect(), t = b.width * .4; return (b.bottom - t / 2 - e.clientY) / Math.max(1, b.height - t) * 100; }; // t: the handle's height
+    const drag = e => { const v = Math.round(Math.min(100, Math.max(0, at(e) + grab))); if (v !== +bar.value) { bar.value = v; move(v); } };
+    const drop = () => { if (!r.held) return; r.held = false; r.until = Date.now() + 1500; live.mixer(state?.mixer); };
+    bar.onmousedown = e => e.preventDefault();
+    bar.onpointerdown = e => {
+      if (e.button) return; e.preventDefault(); bar.focus({ preventScroll: true }); bar.setPointerCapture(e.pointerId); r.held = true;
+      const off = +bar.value - at(e), b = bar.getBoundingClientRect(); grab = Math.abs(off) / 100 * b.height < b.width * .5 ? off : 0; drag(e); // on the handle it stays under the pointer
+    };
+    bar.onpointermove = e => { if (r.held) drag(e); }; bar.onpointerup = bar.onpointercancel = bar.onlostpointercapture = drop;
     box.onwheel = e => { e.preventDefault(); bar.value = +bar.value - Math.sign(e.deltaY) * 2; move(+bar.value); };
     mute.onclick = attempt(() => post("/api/mixer", { id: c.id, muted: !r.muted }));
     r.draw = c => {
@@ -371,12 +382,15 @@ MAKE.mixer = (p, body, live) => {
     return r;
   };
   live.mixer = list => {
-    const full = list ||= []; if (!all) list = full.filter(c => c.recent || rows.get(c.id)?.held); const hidden = full.filter(c => !c.recent).length;
+    // Nothing is added, removed or moved while a slider is held.
+    if ([...rows.values()].some(r => r.held)) { for (const c of list || []) rows.get(c.id)?.draw(c); return; }
+    const full = list ||= []; if (!all) list = full.filter(c => c.recent); const hidden = full.filter(c => !c.recent).length;
     empty.hidden = list.length > 0; desk.hidden = !list.length;
-    const ids = list.map(c => c.id), old = [...rows.keys()];
+    const ids = list.map(c => c.id), old = [...rows.keys()], now = JSON.stringify(ids);
     for (const c of list) { if (!rows.has(c.id)) rows.set(c.id, channel(c)); rows.get(c.id).draw(c); }
-    for (const id of old) if (!ids.includes(id) && !rows.get(id).held) { rows.get(id).box.remove(); rows.delete(id); }
-    if (ids.join("\n") !== old.join("\n")) desk.append(...ids.map(id => rows.get(id).box), more); // keeps the order the app sends
+    for (const id of old) if (!ids.includes(id)) { rows.get(id).box.remove(); rows.delete(id); }
+    if (now !== order) desk.append(...ids.map(id => rows.get(id).box), more); // keeps the order the app sends
+    order = now;
     desk.classList.toggle("many", list.length > 6); more.hidden = !hidden; set(more, all ? "Show fewer" : `Show all (${hidden} more)`);
   };
   return st => live.mixer(st.mixer);
