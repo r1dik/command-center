@@ -48,22 +48,26 @@ type Panel struct {
 }
 
 type Config struct {
-	Ver        int       `json:"ver"`
-	Port       int       `json:"port"`
-	UIToken    string    `json:"uiToken"`
-	MCPToken   string    `json:"mcpToken"`
-	Accent     string    `json:"accent"`
-	GameMode   string    `json:"gameMode"` // auto, on, off
-	OffVCache  bool      `json:"keepOffVCache"`
-	SoftRender bool      `json:"keepOffGPU"`
-	LHMURL     string    `json:"lhmUrl"`
-	AgentURL   string    `json:"agentUrl"`
-	AgentToken string    `json:"agentToken"`
-	TrackerURL string    `json:"trackerUrl,omitempty"`
-	TrackerKey []byte    `json:"trackerKey,omitempty"` // encrypted by Windows for this user account
-	Services   []Service `json:"services"`
-	Games      []Game    `json:"games"`
-	Panels     []Panel   `json:"panels"`
+	Ver            int       `json:"ver"`
+	Port           int       `json:"port"`
+	UIToken        string    `json:"uiToken"`
+	MCPToken       string    `json:"mcpToken"`
+	Accent         string    `json:"accent"`
+	GameMode       string    `json:"gameMode"` // auto, on, off
+	OffVCache      bool      `json:"keepOffVCache"`
+	SoftRender     bool      `json:"keepOffGPU"`
+	LHMURL         string    `json:"lhmUrl"`
+	AgentURL       string    `json:"agentUrl"`
+	AgentToken     string    `json:"agentToken"`
+	Background     string    `json:"background"`     // off, blur or clear
+	BackgroundFrom string    `json:"backgroundFrom"` // wallpaper or picture
+	SolidBlur      int       `json:"solidBlur"`      // how solid panels are, in percent, for each style
+	SolidClear     int       `json:"solidClear"`
+	TrackerURL     string    `json:"trackerUrl,omitempty"`
+	TrackerKey     []byte    `json:"trackerKey,omitempty"` // encrypted by Windows for this user account
+	Services       []Service `json:"services"`
+	Games          []Game    `json:"games"`
+	Panels         []Panel   `json:"panels"`
 }
 
 func newToken() string {
@@ -90,7 +94,7 @@ func configPath() string { return filepath.Join(dataDir(), "config.json") }
 func defaultConfig() *Config {
 	return &Config{
 		Ver: configVer, Port: 8770, UIToken: newToken(), MCPToken: newToken(),
-		Accent: "#338ced", GameMode: "auto", OffVCache: true, SoftRender: true,
+		Accent: "#338ced", GameMode: "auto", Background: "blur", BackgroundFrom: "wallpaper", SolidBlur: 72, SolidClear: 55, OffVCache: true, SoftRender: true,
 		LHMURL:   "http://127.0.0.1:8085/data.json",
 		Services: []Service{},
 		Games:    []Game{},

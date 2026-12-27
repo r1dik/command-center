@@ -224,3 +224,20 @@ func testOverall(t *testing.T, d *com) {
 		}
 	}
 }
+
+func TestPhotograph(t *testing.T) {
+	class, _ := syscall.UTF16PtrFromString("EDIT")
+	words, _ := syscall.UTF16PtrFromString(strings.Repeat("Hello there. ", 200))
+	h, _, _ := user32.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(words)), 0x90000004, 0, 0, 640, 300, 0, 0, 0, 0)
+	if h == 0 {
+		t.Skip("no windows here")
+	}
+	defer user32.NewProc("DestroyWindow").Call(h)
+	img := photograph(h, 640, 300)
+	if img == nil || img.Bounds().Dx() != 640 {
+		t.Fatal("no picture")
+	}
+	_, blank := look(img)
+	t.Log("blank:", blank, "names:", displayNames(), "engine:", wallpaperEngineConfig())
+	photographWallpaper()
+}

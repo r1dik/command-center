@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"image"
 	"os/exec"
 )
 
@@ -32,3 +33,7 @@ func restartHelper() {}
 func mediaLoop(*App) {}
 
 func mixerLoop(*App) {}
+
+func wallpaperEngineConfig() string    { return "" }
+func displayNames() []string           { return nil }
+func photographWallpaper() *image.RGBA { return nil }

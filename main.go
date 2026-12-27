@@ -89,6 +89,7 @@ func runDashboard(mode string) error {
 		go mediaLoop(app)
 		go mixerLoop(app)
 		go app.upNextLoop()
+		go app.wallpaperLoop()
 	}
 	if window {
 		start := time.Now()

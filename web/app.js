@@ -212,6 +212,7 @@ function listing(body, get, empty, row, extra) {
 function render() {
   if (dragging) return;
   document.documentElement.style.setProperty("--accent", layout.accent);
+  backdrop();
   gameWidth();
   const keep = new Set();
   for (const p of layout.panels) {
@@ -392,6 +393,49 @@ MAKE.upnext = (p, body) => {
   };
 };
 
+// ---- background ----
+const STYLES = { blur: "blurred", clear: "clear", off: "off" };
+let wall = { key: "", busy: "" };
+// style and solid can be passed to preview a choice that isn't saved yet
+function backdrop(style = layout.background, solid = style === "clear" ? layout.solidClear : layout.solidBlur) {
+  const w = state?.wallpaper, on = !!w && style !== "off", root = document.documentElement.style;
+  root.setProperty("--solid", (solid || 72) + "%");
+  const show = () => { document.body.classList.toggle("wall", on && !!wall.key); document.body.classList.toggle("wall-clear", on && !!wall.key && style === "clear"); };
+  if (!on) { show(); return; }
+  const key = [w.id, style, innerWidth, innerHeight].join();
+  if (key === wall.key) { show(); return; }
+  if (key === wall.busy) return;
+  wall.busy = key; if (wall.key) show(); // the old picture stays until the new one is ready
+  still(w).then(([src, sw, sh]) => {
+    if (wall.busy !== key) return;
+    const W = Math.round(innerWidth * devicePixelRatio), H = Math.round(innerHeight * devicePixelRatio);
+    // Work small and scale up when blurring: the result is the same and it's instant. A small
+    // preview gets a light blur even in the clear style, or its pixels would show.
+    const small = sw < 1000, blur = style === "blur" ? 7 : small ? 2 : 0, cw = blur ? 480 : W, ch = Math.round(cw * H / W);
+    const c = document.createElement("canvas"), x = c.getContext("2d"), k = Math.max(cw / sw, ch / sh) * (blur ? 1.08 : 1); c.width = cw; c.height = ch;
+    if (blur) x.filter = `blur(${blur}px)`;
+    x.imageSmoothingQuality = "high"; x.drawImage(src, (cw - sw * k) / 2, (ch - sh * k) / 2, sw * k, sh * k);
+    root.setProperty("--wall", `url(${c.toDataURL("image/jpeg", .9)})`); wall = { key, busy: "" }; backdrop();
+  }).catch(() => { if (wall.busy === key) wall.busy = ""; });
+}
+// One frame of the wallpaper, whatever it is.
+function still(w) {
+  const url = "/api/wallpaper/" + w.id;
+  const picture = u => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok([i, i.naturalWidth, i.naturalHeight]); i.onerror = no; i.src = u; });
+  if (w.kind !== "video") return picture(url);
+  return new Promise((ok, no) => {
+    const v = document.createElement("video"), t = setTimeout(no, 15000); v.muted = true; v.preload = "auto"; v.onerror = no;
+    v.onloadedmetadata = () => { v.currentTime = Math.min(2, (v.duration || 0) / 2); };
+    v.onseeked = () => { clearTimeout(t); v.videoWidth ? ok([v, v.videoWidth, v.videoHeight]) : no(); };
+    v.src = url;
+  }).catch(() => picture(url + "?preview")); // a format this window can't play
+}
+$("#backdrop").onclick = attempt(async () => {
+  const order = ["blur", "clear", "off"], next = order[(order.indexOf(layout.background) + 1) % 3]; await post("/api/background/" + next);
+  toast("Background " + STYLES[next]);
+});
+let resized; addEventListener("resize", () => { clearTimeout(resized); resized = setTimeout(() => backdrop(), 400); });
+
 // ---- updates ----
 let updating = false;
 function offerUpdate(u) { const b = $("#update"); if (updating) return; b.hidden = !u; if (u) set(b, "Update to " + u.version); }
@@ -410,20 +454,40 @@ $("#check").onclick = async () => {
 
 // ---- settings ----
 const form = $("#form"), F = form.elements;
+const solids = {};
+function previewWall() {
+  const s = F.background.value; $("#solid-row").hidden = s === "off"; if (s !== "off") F.solid.value = solids[s];
+  $("#pick").hidden = F.backgroundFrom.value !== "picture"; const w = state?.wallpaper;
+  $("#wall-note").textContent = s === "off" ? "" : !w ? (F.backgroundFrom.value === "picture" ? "Choose a picture to use." : "No Wallpaper Engine wallpaper found for this screen.")
+    : `Showing ${w.title || "the picture"}${w.from === "preview" ? ", from its small preview, so Clear looks soft" : ""}.`;
+  backdrop(s, solids[s]);
+}
+F.background.onchange = F.backgroundFrom.onchange = previewWall;
+F.solid.oninput = () => { solids[F.background.value] = +F.solid.value; backdrop(F.background.value, +F.solid.value); };
+$("#settings").addEventListener("close", () => backdrop());
+$("#pick").onclick = () => $("#own").click();
+$("#own").onchange = attempt(async () => {
+  const f = $("#own").files[0]; $("#own").value = ""; if (!f) return;
+  const b = await createImageBitmap(f).catch(() => { throw Error("That isn't a picture I can use"); }), k = Math.min(1, 3840 / b.width), c = document.createElement("canvas");
+  c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); c.getContext("2d").drawImage(b, 0, 0, c.width, c.height);
+  const jpg = await new Promise(ok => c.toBlob(ok, "image/jpeg", .9)), r = await fetch("/api/background-picture", { method: "POST", body: jpg });
+  if (!r.ok) throw Error((await r.text()).trim()); toast("Picture saved");
+});
 $("#open-settings").onclick = attempt(async () => {
   const s = await (await fetch("/api/settings")).json();
-  for (const k of ["gameMode", "lhmUrl", "agentUrl", "trackerUrl"]) F[k].value = s[k];
+  for (const k of ["gameMode", "lhmUrl", "agentUrl", "trackerUrl", "background", "backgroundFrom"]) F[k].value = s[k];
   for (const k of ["startup", "keepOffGPU", "keepOffVCache"]) F[k].checked = s[k];
   F.games.value = (s.games || []).map(x => `${x.name} | ${x.exes.join(", ")} | ${x.url}`).join("\n"); F.agentToken.value = ""; F.agentToken.placeholder = s.hasToken ? "Saved. Leave empty to keep it" : "";
   F.trackerKey.value = ""; F.trackerKey.placeholder = s.hasTrackerKey ? "Saved. Leave empty to keep it" : "";
-  F.services.value = (s.services || []).map(x => `${x.name} | ${x.url}`).join("\n"); $("#form-error").textContent = "";
+  F.services.value = (s.services || []).map(x => `${x.name} | ${x.url}`).join("\n"); $("#form-error").textContent = ""; solids.blur = s.solidBlur; solids.clear = s.solidClear; previewWall();
   $("#checked").textContent = state ? `You have version ${state.version}${state.helperVersion ? `, and the server helper has ${state.helperVersion}` : ""}.` : ""; $("#settings").showModal();
 });
 $("#save").onclick = async () => {
   const s = { services: F.services.value.split("\n").filter(l => l.trim()).map(l => { const i = l.indexOf("|"); return { name: l.slice(0, i < 0 ? l.length : i).trim(), url: i < 0 ? "" : l.slice(i + 1).trim() }; }) };
   s.games = F.games.value.split("\n").filter(l => l.trim()).map(l => { const [name = "", exes = "", ...u] = l.split("|"); return { name: name.trim(), exes: exes.split(",").map(x => x.trim()).filter(Boolean), url: u.join("|").trim() }; });
-  for (const k of ["gameMode", "lhmUrl", "agentUrl", "agentToken", "trackerUrl", "trackerKey"]) s[k] = F[k].value.trim();
+  for (const k of ["gameMode", "lhmUrl", "agentUrl", "agentToken", "trackerUrl", "trackerKey", "background", "backgroundFrom"]) s[k] = F[k].value.trim();
   for (const k of ["startup", "keepOffGPU", "keepOffVCache"]) s[k] = F[k].checked;
+  s.solidBlur = solids.blur; s.solidClear = solids.clear;
   try { await post("/api/settings", s); $("#settings").close(); toast("Settings saved"); } catch (e) { $("#form-error").textContent = e.message; }
 };
 form.onsubmit = e => { if (e.submitter?.value !== "cancel") { e.preventDefault(); $("#save").click(); } };
@@ -437,12 +501,14 @@ tickClock(); setInterval(tickClock, 1000);
 const es = new EventSource("/api/events");
 es.addEventListener("history", e => { for (const k in hist) delete hist[k]; Object.assign(hist, JSON.parse(e.data)); });
 es.addEventListener("mixer", e => { const m = JSON.parse(e.data); if (state) state.mixer = m; for (const l of live.values()) l.mixer?.(m); });
+es.addEventListener("wallpaper", e => { if (state) state.wallpaper = JSON.parse(e.data); $("#settings").open ? previewWall() : backdrop(); });
 es.addEventListener("media", e => media(JSON.parse(e.data)));
 let rev = 0;
 es.addEventListener("layout", e => { layout = JSON.parse(e.data); layout.rev = ++rev; render(); });
 es.addEventListener("state", e => {
-  const st = JSON.parse(e.data), fresh = !state || st.time > state.time; state = st;
+  const st = JSON.parse(e.data), first = !state, fresh = !state || st.time > state.time; state = st;
   if (fresh) for (const k in st.metrics) { const h = hist[k] ??= []; if (!h.length || h[h.length - 1].t < st.time) h.push({ t: st.time, v: st.metrics[k] }); if (h.length > 300) h.shift(); }
+  if (first) backdrop();
   if (fresh) { media(st.media); offerUpdate(st.update); }
   set($("#mode"), st.gaming ? "Game mode: updating every " + st.interval + " s" : "");
   if (!document.hidden && !dragging) for (const l of live.values()) l.update(st);

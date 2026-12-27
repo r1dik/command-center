@@ -52,7 +52,7 @@ func (a *App) handler(port int) http.Handler {
 		ui.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
 			b, _ := webFS.ReadFile("web/" + name)
 			w.Header().Set("Content-Type", typ)
-			w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: https: http:; frame-src http: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+			w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: https: http:; media-src 'self'; frame-src http: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 			w.Write(b)
 		})
 	}
@@ -70,7 +70,11 @@ func (a *App) handler(port int) http.Handler {
 				http.Error(w, "wrong origin", 403)
 				return
 			}
-			r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+			limit := int64(1 << 20)
+			if path == "/api/background-picture" {
+				limit = 16 << 20
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			res, err := fn(r)
 			if err != nil {
 				http.Error(w, err.Error(), 400)
@@ -118,6 +122,13 @@ func (a *App) handler(port int) http.Handler {
 		}
 		o.Do = r.PathValue("cmd")
 		return nil, a.mediaDo(o)
+	})
+	ui.HandleFunc("GET /api/wallpaper/{id}", a.serveWallpaper)
+	post("/api/background-picture", func(r *http.Request) (any, error) { return nil, a.saveOwnPicture(r) })
+	post("/api/background/{style}", func(r *http.Request) (any, error) {
+		err := a.changeConfig(func(c *Config) error { return setBackground(c, r.PathValue("style"), 0) })
+		wake(a.wallWake)
+		return nil, err
 	})
 	post("/api/mixer", func(r *http.Request) (any, error) {
 		var o mixerOrder
@@ -213,25 +224,29 @@ func (a *App) serveEvents(w http.ResponseWriter, r *http.Request) {
 }
 
 type settings struct {
-	GameMode   string    `json:"gameMode"`
-	OffVCache  bool      `json:"keepOffVCache"`
-	SoftRender bool      `json:"keepOffGPU"`
-	Startup    bool      `json:"startup"`
-	LHMURL     string    `json:"lhmUrl"`
-	AgentURL   string    `json:"agentUrl"`
-	AgentToken string    `json:"agentToken,omitempty"` // write-only
-	HasToken   bool      `json:"hasToken"`
-	TrackerURL string    `json:"trackerUrl"`
-	TrackerKey string    `json:"trackerKey,omitempty"` // write-only
-	HasTracker bool      `json:"hasTrackerKey"`
-	Services   []Service `json:"services"`
-	Games      []Game    `json:"games"`
+	GameMode       string    `json:"gameMode"`
+	OffVCache      bool      `json:"keepOffVCache"`
+	SoftRender     bool      `json:"keepOffGPU"`
+	Startup        bool      `json:"startup"`
+	LHMURL         string    `json:"lhmUrl"`
+	AgentURL       string    `json:"agentUrl"`
+	AgentToken     string    `json:"agentToken,omitempty"` // write-only
+	HasToken       bool      `json:"hasToken"`
+	TrackerURL     string    `json:"trackerUrl"`
+	TrackerKey     string    `json:"trackerKey,omitempty"` // write-only
+	HasTracker     bool      `json:"hasTrackerKey"`
+	Background     string    `json:"background"`
+	BackgroundFrom string    `json:"backgroundFrom"`
+	SolidBlur      int       `json:"solidBlur"`
+	SolidClear     int       `json:"solidClear"`
+	Services       []Service `json:"services"`
+	Games          []Game    `json:"games"`
 }
 
 func (a *App) getSettings(w http.ResponseWriter, r *http.Request) {
 	c := a.config()
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(settings{c.GameMode, c.OffVCache, c.SoftRender, startsWithWindows(), c.LHMURL, c.AgentURL, "", c.AgentToken != "", c.TrackerURL, "", len(c.TrackerKey) > 0, c.Services, c.Games})
+	json.NewEncoder(w).Encode(settings{c.GameMode, c.OffVCache, c.SoftRender, startsWithWindows(), c.LHMURL, c.AgentURL, "", c.AgentToken != "", c.TrackerURL, "", len(c.TrackerKey) > 0, c.Background, c.BackgroundFrom, c.SolidBlur, c.SolidClear, c.Services, c.Games})
 }
 
 func (a *App) postSettings(r *http.Request) (any, error) {
@@ -284,6 +299,19 @@ func (a *App) postSettings(r *http.Request) (any, error) {
 			c.AgentToken = "" // never send an old key to a new address
 		}
 		c.AgentURL = s.AgentURL
+		if err := setBackground(c, "blur", s.SolidBlur); err != nil {
+			return err
+		}
+		if err := setBackground(c, "clear", s.SolidClear); err != nil {
+			return err
+		}
+		if err := setBackground(c, s.Background, 0); err != nil {
+			return err
+		}
+		if s.BackgroundFrom != "wallpaper" && s.BackgroundFrom != "picture" {
+			return errors.New("the background comes from the wallpaper or a picture")
+		}
+		c.BackgroundFrom = s.BackgroundFrom
 		if trackerKey != nil {
 			c.TrackerKey = trackerKey
 		} else if s.TrackerURL != c.TrackerURL {
@@ -296,6 +324,7 @@ func (a *App) postSettings(r *http.Request) (any, error) {
 		return nil, err
 	}
 	wake(a.upNextWake)
+	wake(a.wallWake)
 	if s.Startup != startsWithWindows() {
 		return nil, setStartWithWindows(s.Startup)
 	}

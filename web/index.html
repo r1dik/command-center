@@ -21,6 +21,7 @@
   </div>
   <nav>
     <button id="update" class="primary" hidden></button>
+    <button id="backdrop" title="Blurred, clear or off">Background</button>
     <button id="undo">Undo</button>
     <button id="arrange" aria-pressed="false">Arrange</button>
     <button id="full">Full screen</button>
@@ -38,6 +39,15 @@
         <label>Game mode
           <select name="gameMode"><option value="auto">Automatic, when something is full screen</option><option value="on">Always on</option><option value="off">Off</option></select>
         </label>
+        <label>Background
+          <select name="background"><option value="blur">Wallpaper, blurred</option><option value="clear">Wallpaper, clear</option><option value="off">Off</option></select>
+        </label>
+        <label id="solid-row">How solid the panels are <input type="range" name="solid" min="20" max="100"></label>
+        <label>Picture
+          <select name="backgroundFrom"><option value="wallpaper">Follow Wallpaper Engine</option><option value="picture">My own picture</option></select>
+        </label>
+        <p class="hint" id="wall-note"></p>
+        <p><input type="file" id="own" accept="image/*" hidden><button type="button" id="pick">Choose a picture</button></p>
         <label class="check"><input type="checkbox" name="startup"> Start with Windows</label>
         <label class="check"><input type="checkbox" name="keepOffGPU"> Draw without the graphics card</label>
         <label class="check"><input type="checkbox" name="keepOffVCache"> Stay off the V-Cache cores</label>

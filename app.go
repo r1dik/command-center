@@ -61,6 +61,7 @@ type State struct {
 	Agent      string             `json:"agent"` // off, ok, or an error message
 	Games      []GameState        `json:"games"`
 	Media      *NowPlaying        `json:"media,omitempty"`
+	Wallpaper  *Wallpaper         `json:"wallpaper,omitempty"`
 	Mixer      []Channel          `json:"mixer"`
 	UpNext     []UpNext           `json:"upNext"`
 	UpNextNote string             `json:"upNextNote,omitempty"`
@@ -92,6 +93,8 @@ type App struct {
 	mixerCmd   chan mixerOrder
 	mixerWake  chan struct{}
 	upNextWake chan struct{}
+	wallWake   chan struct{}
+	wallFile   wallpaperFile
 	art        artwork
 	artID      string
 	artProblem atomic.Value // why the last cover didn't load, for the test
@@ -104,7 +107,7 @@ type App struct {
 
 func newApp(cfg *Config, demo bool) *App {
 	return &App{cfg: cfg, demo: demo, history: map[string][]Point{}, subs: map[chan []byte]struct{}{},
-		quit: make(chan struct{}), mediaCmd: make(chan mediaOrder), mixerCmd: make(chan mixerOrder), mixerWake: make(chan struct{}, 1), upNextWake: make(chan struct{}, 1), state: State{Agent: "off", Metrics: map[string]float64{}, Services: []ServiceState{}, Containers: []Container{}, Games: []GameState{}, Servers: []GameServer{}, Mixer: []Channel{}, UpNext: []UpNext{}}}
+		quit: make(chan struct{}), mediaCmd: make(chan mediaOrder), mixerCmd: make(chan mixerOrder), mixerWake: make(chan struct{}, 1), upNextWake: make(chan struct{}, 1), wallWake: make(chan struct{}, 1), state: State{Agent: "off", Metrics: map[string]float64{}, Services: []ServiceState{}, Containers: []Container{}, Games: []GameState{}, Servers: []GameServer{}, Mixer: []Channel{}, UpNext: []UpNext{}}}
 }
 
 func (a *App) stop() { a.once.Do(func() { close(a.quit) }) }
@@ -127,6 +130,10 @@ func (a *App) send(b []byte) {
 type Layout struct {
 	Panels []Panel `json:"panels"`
 	Accent string  `json:"accent"`
+
+	Background string `json:"background"`
+	SolidBlur  int    `json:"solidBlur"`
+	SolidClear int    `json:"solidClear"`
 }
 
 func (a *App) layoutLocked() Layout {
@@ -135,7 +142,7 @@ func (a *App) layoutLocked() Layout {
 	for i := range ps {
 		ps[i].HTML = "" // served separately, from its own sandboxed page
 	}
-	return Layout{ps, a.cfg.Accent}
+	return Layout{ps, a.cfg.Accent, a.cfg.Background, a.cfg.SolidBlur, a.cfg.SolidClear}
 }
 
 // changePanels runs fn on a copy of the panels, saves the result and keeps an undo step.

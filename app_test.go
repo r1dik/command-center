@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/jpeg"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -637,5 +639,78 @@ func TestUpNextOrder(t *testing.T) {
 	zero := 0
 	if s := episodeLine(trackerVideo{Season: &zero, Episode: &one}); s != "Special 1" {
 		t.Error(s)
+	}
+}
+
+func TestWallpaperEngine(t *testing.T) {
+	d := t.TempDir()
+	conf := `{"me":{"general":{"wallpaperconfig":{"selectedwallpapers":{"//?/DISPLAY#AAA1#5&1#{x}":{"file":"C:/a/scene.pkg"},"//?/DISPLAY#BBB2#5&2#{x}":{"file":"` + filepath.ToSlash(d) + `/scene.pkg"}}}}}}`
+	if f := selectedWallpaper([]byte(conf), []string{`\\?\DISPLAY#BBB2#5&2#{X}`}); f != filepath.ToSlash(d)+"/scene.pkg" {
+		t.Error(f)
+	}
+	if f := selectedWallpaper([]byte(conf), []string{"other"}); f != "" {
+		t.Error("guessed", f)
+	}
+	if f := selectedWallpaper([]byte(`{"a":{"selectedwallpapers":{"Monitor0":"x.mp4"}}}`), nil); f != "x.mp4" {
+		t.Error("one wallpaper for all screens", f)
+	}
+	os.WriteFile(d+"/preview.gif", []byte("GIF89a"), 0o600)
+	os.WriteFile(d+"/project.json", []byte(`{"title":"Sea","type":"scene","file":"scene.json","preview":"../../secret.jpg"}`), 0o600)
+	if title, video, preview := describe(d + "/scene.pkg"); title != "Sea" || video != "" || filepath.Base(preview) != "preview.gif" {
+		t.Error(title, video, preview)
+	}
+	os.WriteFile(d+"/sea.mp4", []byte("x"), 0o600)
+	os.WriteFile(d+"/project.json", []byte(`{"title":"Sea","file":"sea.mp4","preview":"preview.gif"}`), 0o600)
+	if _, video, _ := describe(d + "/project.json"); filepath.Base(video) != "sea.mp4" {
+		t.Error(video)
+	}
+}
+
+func TestLook(t *testing.T) {
+	flat := image.NewRGBA(image.Rect(0, 0, 344, 144))
+	if _, blank := look(flat); !blank {
+		t.Error("an empty photo passed")
+	}
+	pic := func(shift int) *image.RGBA {
+		m := image.NewRGBA(image.Rect(0, 0, 344, 144))
+		for i := 0; i < len(m.Pix); i += 4 {
+			m.Pix[i] = uint8((i/4%344 + shift) % 200)
+		}
+		return m
+	}
+	a, blank := look(pic(0))
+	b, _ := look(pic(4))
+	if blank || differs(a, b) || !differs(a, [48]int{}) {
+		t.Error("can't tell wallpapers apart")
+	}
+}
+
+func TestBackground(t *testing.T) {
+	a, s := testApp(t)
+	h := map[string]string{"Cookie": cookieName + "=" + a.cfg.UIToken, "Origin": s.URL}
+	if c, _ := do(t, "POST", s.URL+"/api/background/clear", "{}", h); c != 200 || a.cfg.Background != "clear" {
+		t.Error(c)
+	}
+	if c, _ := do(t, "POST", s.URL+"/api/background/loud", "{}", h); c != 400 {
+		t.Error(c)
+	}
+	if c, _ := do(t, "POST", s.URL+"/api/background-picture", "not a picture", h); c != 400 {
+		t.Error(c)
+	}
+	var b bytes.Buffer
+	jpeg.Encode(&b, image.NewRGBA(image.Rect(0, 0, 2400, 1000)), nil)
+	if c, m := do(t, "POST", s.URL+"/api/background-picture", b.String(), h); c != 200 || a.cfg.BackgroundFrom != "picture" {
+		t.Error(c, m)
+	}
+	a.setWallpaper(&Wallpaper{ID: "abc", Kind: "image"}, wallpaperFile{path: ownPicture()})
+	if c, m := do(t, "GET", s.URL+"/api/wallpaper/abc", "", h); c != 200 || m != b.String() {
+		t.Error(c)
+	}
+	a.setWallpaper(&Wallpaper{ID: "bad", Kind: "image"}, wallpaperFile{path: configPath()})
+	if c, _ := do(t, "GET", s.URL+"/api/wallpaper/bad", "", h); c != 404 {
+		t.Error("served something that isn't a picture")
+	}
+	if _, err := a.callTool("set_background", json.RawMessage(`{"style":"blur","solid":60}`)); err != nil || a.cfg.SolidBlur != 60 || a.cfg.SolidClear != 55 {
+		t.Error(err)
 	}
 }
