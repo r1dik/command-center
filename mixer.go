@@ -3,6 +3,8 @@ package main
 import (
 	"errors"
 	"math"
+	"os"
+	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
@@ -98,6 +100,17 @@ func channels(seen []soundSeen, games []Game) []Channel {
 		return a.ID < b.ID
 	})
 	return out
+}
+
+// firstTry remembers that something risky is about to run for the first time. If this version
+// crashed during it last time, the note is still there and it reports false.
+func firstTry(name string) (ok bool, done func()) {
+	path := filepath.Join(dataDir(), name)
+	if b, err := os.ReadFile(path); err == nil && string(b) == version {
+		return false, func() {}
+	}
+	os.WriteFile(path, []byte(version), 0o600)
+	return true, func() { os.Remove(path) }
 }
 
 func (a *App) setMixer(c []Channel) {

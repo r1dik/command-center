@@ -143,13 +143,16 @@ func overall(devices *com) *com {
 	return v
 }
 
-func readMixer(devices *com, games []Game) []Channel {
+func readMixer(devices *com, games []Game, programs bool) []Channel {
 	v := overall(devices)
 	if v == nil {
 		return []Channel{}
 	}
 	out := []Channel{{Name: "Overall", Volume: percent(v.float(9)), Muted: v.yes(15), Active: true}}
 	v.release()
+	if !programs {
+		return out
+	}
 	var seen []soundSeen
 	eachStream(devices, func(exe string, active bool, vol *com) {
 		seen = append(seen, soundSeen{exe, vol.float(4), vol.yes(6), active})
@@ -195,10 +198,17 @@ func mixerLoop(a *App) {
 	if devices == nil {
 		return
 	}
+	programs, tried := true, false
 	for {
 		pause := 5 * time.Second
 		if a.hasPanel("mixer") {
-			a.setMixer(readMixer(devices, a.config().Games))
+			done := func() {}
+			if !tried {
+				tried = true
+				programs, done = firstTry("mixer-first-run")
+			}
+			a.setMixer(readMixer(devices, a.config().Games, programs))
+			done()
 			pause = a.mediaPause()
 		}
 		select {

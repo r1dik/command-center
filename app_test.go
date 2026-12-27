@@ -594,3 +594,15 @@ func TestStrip(t *testing.T) {
 		t.Errorf("%+v %+v", m, u)
 	}
 }
+
+func TestFirstTry(t *testing.T) {
+	testApp(t)
+	ok, done := firstTry("x")
+	if again, _ := firstTry("x"); !ok || again {
+		t.Error("a crash wasn't remembered")
+	}
+	done()
+	if ok, _ := firstTry("x"); !ok {
+		t.Error("a success wasn't remembered")
+	}
+}
