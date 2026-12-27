@@ -193,14 +193,22 @@ type UpdateState struct {
 	Helper  bool   `json:"helper"`
 }
 
+// checkUpdate asks GitHub for the newest release and returns what can be updated, or nil.
+func (a *App) checkUpdate(ctx context.Context) (*UpdateState, error) {
+	rel, err := newUpdater().latest(ctx)
+	if err != nil {
+		return nil, err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.latest = rel
+	a.state.Update = a.updateState()
+	return a.state.Update, nil
+}
+
 func (a *App) updateLoop() {
-	u := newUpdater()
 	for {
-		if rel, err := u.latest(context.Background()); err == nil {
-			a.mu.Lock()
-			a.latest = rel
-			a.mu.Unlock()
-		}
+		a.checkUpdate(context.Background())
 		select {
 		case <-a.quit:
 			return

@@ -18,7 +18,7 @@ It's written in Go with no third-party packages. The window is Microsoft Edge in
 
 ## Good to know
 
-- **Updates:** a button appears when a new release is out. Nothing updates until you press it, and downloads are checked against the fingerprint GitHub publishes.
+- **Updates:** a button appears when a new release is out. It checks when it opens and every 6 hours, or when you press **Settings > Check for updates**. Nothing updates until you press it, and downloads are checked against the fingerprint GitHub publishes.
 - **Now playing:** follows whichever player started last, such as Spotify or YouTube in a browser. It shows as a bar at the top, or as a large panel with seek, shuffle and repeat when the layout has one (panel type `media`).
 - **Games:** in Settings, add a line like `Name | Program.exe | https://page-to-open`.
 - **CPU temperature and case fans:** Windows can't read these without a driver. Command Center picks them up from LibreHardwareMonitor if its remote web server is on.

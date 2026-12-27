@@ -119,6 +119,10 @@ func (a *App) handler(port int) http.Handler {
 		o.Do = r.PathValue("cmd")
 		return nil, a.mediaDo(o)
 	})
+	post("/api/check-update", func(r *http.Request) (any, error) {
+		s, err := a.checkUpdate(r.Context())
+		return obj{"update": s}, err
+	})
 	post("/api/update", func(r *http.Request) (any, error) { return nil, a.update(r.Context()) })
 	ui.HandleFunc("GET /api/art/{id}", a.serveArt)
 	post("/api/quit", func(*http.Request) (any, error) {

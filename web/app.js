@@ -342,6 +342,14 @@ $("#update").onclick = attempt(async () => {
   try { await post("/api/update"); toast(both.app ? "Updated. Command Center is reopening." : "Server helper updated"); } finally { updating = b.disabled = false; offerUpdate(state.update); }
 });
 
+$("#check").onclick = async () => {
+  const b = $("#check"), t = $("#checked"); b.disabled = true; t.textContent = "Checking";
+  try {
+    const { update } = await post("/api/check-update"); if (state) state.update = update; offerUpdate(update);
+    t.textContent = update ? `Version ${update.version} is ready. Close Settings and press Update at the top.` : "You have the newest version.";
+  } catch (e) { t.textContent = "Couldn't check: " + e.message; } finally { b.disabled = false; }
+};
+
 // ---- settings ----
 const form = $("#form"), F = form.elements;
 $("#open-settings").onclick = attempt(async () => {
@@ -349,7 +357,8 @@ $("#open-settings").onclick = attempt(async () => {
   for (const k of ["gameMode", "lhmUrl", "agentUrl"]) F[k].value = s[k];
   for (const k of ["startup", "keepOffGPU", "keepOffVCache"]) F[k].checked = s[k];
   F.games.value = (s.games || []).map(x => `${x.name} | ${x.exes.join(", ")} | ${x.url}`).join("\n"); F.agentToken.value = ""; F.agentToken.placeholder = s.hasToken ? "Saved. Leave empty to keep it" : "";
-  F.services.value = (s.services || []).map(x => `${x.name} | ${x.url}`).join("\n"); $("#form-error").textContent = ""; $("#settings").showModal();
+  F.services.value = (s.services || []).map(x => `${x.name} | ${x.url}`).join("\n"); $("#form-error").textContent = "";
+  $("#checked").textContent = state ? `You have version ${state.version}${state.helperVersion ? `, and the server helper has ${state.helperVersion}` : ""}.` : ""; $("#settings").showModal();
 });
 $("#save").onclick = async () => {
   const s = { services: F.services.value.split("\n").filter(l => l.trim()).map(l => { const i = l.indexOf("|"); return { name: l.slice(0, i < 0 ? l.length : i).trim(), url: i < 0 ? "" : l.slice(i + 1).trim() }; }) };

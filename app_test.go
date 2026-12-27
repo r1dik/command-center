@@ -498,3 +498,23 @@ func TestFitBlank(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckUpdate(t *testing.T) {
+	a, _ := testApp(t)
+	tag := "v99.0.0"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { json.NewEncoder(w).Encode(release{Tag: tag}) }))
+	defer srv.Close()
+	repo, apiBase = "someone/something", srv.URL
+	defer func() { repo, apiBase = "", github }()
+	if u, err := a.checkUpdate(t.Context()); err != nil || u == nil || u.Version != "99.0.0" || !u.App || u.Helper {
+		t.Error(u, err)
+	}
+	tag = "v" + version
+	if u, err := a.checkUpdate(t.Context()); err != nil || u != nil {
+		t.Error(u, err)
+	}
+	srv.Close()
+	if _, err := a.checkUpdate(t.Context()); err == nil {
+		t.Error("hid a failed check")
+	}
+}
