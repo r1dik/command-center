@@ -46,6 +46,8 @@ type source struct {
 	idle, kernel, user uint64
 	primed             bool
 	gpu                *nvml
+	watch              boundWatch
+	list               []byte // Windows' list of programs, kept while a game runs
 }
 
 func newSource() *source {
@@ -110,6 +112,7 @@ type nvml struct {
 	dll  *syscall.LazyDLL
 	dev  uintptr
 	name string
+	seen uint64 // when the last load reading that was used is from
 }
 
 func (n *nvml) call(f string, args ...uintptr) bool {
@@ -121,8 +124,10 @@ func (n *nvml) call(f string, args ...uintptr) bool {
 	return uint32(r) == 0
 }
 
+var nvmlPath = filepath.Join(os.Getenv("SystemRoot"), "System32", "nvml.dll")
+
 func openNVML() *nvml {
-	n := &nvml{dll: syscall.NewLazyDLL(filepath.Join(os.Getenv("SystemRoot"), "System32", "nvml.dll"))}
+	n := &nvml{dll: syscall.NewLazyDLL(nvmlPath)}
 	if n.dll.Load() != nil || !n.call("nvmlInit_v2") || !n.call("nvmlDeviceGetHandleByIndex_v2", 0, uintptr(unsafe.Pointer(&n.dev))) {
 		return nil
 	}

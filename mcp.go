@@ -58,7 +58,7 @@ func baseTools() []obj {
 	rm := obj{"readOnlyHint": false, "destructiveHint": true, "openWorldHint": false}
 	return []obj{
 		{"name": "get_status", "annotations": ro, "inputSchema": schema(obj{}),
-			"description": "Current PC stats, server services and containers, and whether a game is running. The metrics keys are the names panels can use."},
+			"description": "Current PC stats, server services and containers, whether a game is running, and in bound whether the processor (cpu), the graphics card (gpu) or neither (none) holds it back. The metrics keys are the names panels can use."},
 		{"name": "get_history", "annotations": ro, "inputSchema": schema(obj{"metric": str("Metric name from get_status")}, "metric"),
 			"description": "Recent readings of one metric (up to 300 points, about 10 minutes)."},
 		{"name": "list_panels", "annotations": ro, "inputSchema": schema(obj{"include_html": obj{"type": "boolean", "description": "Include the source of custom panels"}}),

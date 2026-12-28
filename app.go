@@ -71,6 +71,7 @@ type State struct {
 	Update        *UpdateState       `json:"update,omitempty"`
 	Version       string             `json:"version"`
 	Helper        string             `json:"helperVersion,omitempty"`
+	Bound         *Bound             `json:"bound,omitempty"` // what holds the running game back
 	Gaming        bool               `json:"gaming"`
 	Interval      int                `json:"interval"`
 }
@@ -243,8 +244,10 @@ func (a *App) run() {
 		if a.demo {
 			demoMetrics(m, time.Since(start).Seconds())
 			name = "Demo graphics card"
+			a.setBound(demoBound(time.Since(start).Seconds()))
 		} else {
 			name = src.read(m)
+			a.setBound(src.bound(a, m))
 		}
 		var ms runtime.MemStats
 		runtime.ReadMemStats(&ms)

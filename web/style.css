@@ -121,6 +121,10 @@ body.game-open:not(.arranging){& #grid{padding:8px 0 0;overflow:hidden}& .panel:
 body.game-open.mix-open:not(.arranging) .is-mixer{visibility:visible;grid-area:1/15/span 4/span 10!important;z-index:3;margin:0 10px;border:1px solid var(--line);box-shadow:0 8px 30px #000a}
 body.game-open:not(.arranging) header:not(:has(#media:not([hidden]))) nav{margin-left:auto}
 .playing>h2{display:none}
+#bound{display:flex;align-items:center;gap:12px;white-space:nowrap;flex:none}#bound span{color:var(--dim)}
+#bound b{font-weight:400;display:flex;align-items:center;gap:8px}#bound b::before{content:"";width:12px;height:12px;border-radius:3px;border:2px solid var(--dim)}
+#bound.cpu b::before{background:var(--s2);border-color:var(--s2)}#bound.gpu b::before{background:var(--s1);border-color:var(--s1)}
+#bound.none b,#bound.idle b{color:var(--dim)}body.game-open:not(.arranging) #bound span,body:not(.np-shown) header:has(#media:not([hidden])) #bound span{display:none}
 /* mixer */
 .desk{flex:1;min-height:0;display:flex;gap:4px;overflow-x:auto;overflow-y:hidden}
 .chan{flex:1 1 0;min-width:78px;max-width:150px;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;justify-items:center;gap:6px}

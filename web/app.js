@@ -8,7 +8,7 @@ const INFO = {
   "gpu.temp": ["Temperature", "°C"], "gpu.usage": ["GPU load", "%"], "gpu.power": ["Power", "W"], "gpu.fan": ["Fan", "%"], "gpu.clock": ["Clock", "MHz"],
   "gpu.vram_pct": ["Video memory", "%"], "gpu.vram_used_gb": ["Video memory used", "GB"], "cpu.usage": ["CPU load", "%"], "cpu.temp": ["Temperature", "°C"],
   "ram.pct": ["Memory", "%"], "ram.used_gb": ["Memory used", "GB"], "ram.total_gb": ["Memory installed", "GB"],
-  "server.cpu": ["CPU load", "%"], "server.ram_pct": ["Memory", "%"], "app.mem_mb": ["This app", "MB"],
+  "server.cpu": ["CPU load", "%"], "server.ram_pct": ["Memory", "%"], "app.mem_mb": ["This app", "MB"], "game.thread": ["Busiest game thread", "%"],
 };
 const info = k => {
   if (INFO[k]) return INFO[k];
@@ -248,6 +248,18 @@ function gameBar(g, st) {
   if (!bar.firstChild) bar.append(el("b"), ...STRIP.map(() => el("span")));
   set(bar.firstChild, g.name);
   STRIP.forEach(([k, label], i) => { const s = bar.children[i + 1], v = st.metrics[k]; s.hidden = v == null; set(s, (label ? label + "  " : "") + fmt(v) + " " + info(k)[1]); });
+}
+// What holds the running game back, in the colors the load chart uses.
+const BOUND = {
+  cpu: ["CPU bound", "The processor is holding the game back: one of its threads is working nonstop while the graphics card has time to spare."],
+  gpu: ["GPU bound", "The graphics card is holding the game back: it's working nonstop."],
+  none: ["Not CPU or GPU bound", "Both have time to spare. Usually that's a frame cap, V-Sync or a menu."],
+  idle: ["Loading or in a menu", "The graphics card has almost nothing to draw."],
+};
+function bound(b) {
+  const n = $("#bound"); n.hidden = !b; if (!b) return;
+  const [name, why] = BOUND[b.by], nums = `Graphics card ${fmt(b.gpu)}%, busiest game thread ${fmt(b.thread)}%`, tip = `${b.game}: ${why}\n${nums}`;
+  if (n.className !== b.by) n.className = b.by; set(n.firstChild, name); set(n.lastChild, nums); if (n.title !== tip) n.title = tip;
 }
 function showVolume(on) { document.body.classList.toggle("mix-open", on); $("#volume").setAttribute("aria-pressed", on); }
 $("#volume").onclick = () => showVolume(!document.body.classList.contains("mix-open"));
@@ -554,6 +566,7 @@ es.addEventListener("state", e => {
   const st = JSON.parse(e.data), first = !state, fresh = !state || st.time > state.time; state = st;
   if (fresh) for (const k in st.metrics) { const h = hist[k] ??= []; if (!h.length || h[h.length - 1].t < st.time) h.push({ t: st.time, v: st.metrics[k] }); if (h.length > 300) h.shift(); }
   if (first) backdrop();
+  bound(st.bound);
   if (fresh) { media(st.media); offerUpdate(st.update); }
   set($("#mode"), st.gaming ? "Game mode: updating every " + st.interval + " s" : "");
   if (!document.hidden && !dragging) for (const l of live.values()) l.update(st);
