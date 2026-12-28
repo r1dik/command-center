@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	version     = "0.6.13"
+	version     = "0.6.14"
 	windowTitle = "Command Center"
 )
 
@@ -28,6 +28,11 @@ func main() {
 	switch mode {
 	case "version":
 		fmt.Println(version)
+	case "cores": // as administrator, see cores.go
+		if len(os.Args) != 3 {
+			os.Exit(1)
+		}
+		err = runCores(os.Args[2])
 	case "mcp":
 		err = runBridge(os.Stdin, os.Stdout)
 	case "helper":

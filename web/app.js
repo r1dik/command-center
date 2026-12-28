@@ -9,6 +9,7 @@ const INFO = {
   "gpu.vram_pct": ["Video memory", "%"], "gpu.vram_used_gb": ["Video memory used", "GB"], "cpu.usage": ["CPU load", "%"], "cpu.temp": ["Temperature", "°C"],
   "ram.pct": ["Memory", "%"], "ram.used_gb": ["Memory used", "GB"], "ram.total_gb": ["Memory installed", "GB"],
   "server.cpu": ["CPU load", "%"], "server.ram_pct": ["Memory", "%"], "app.mem_mb": ["This app", "MB"], "game.thread": ["Busiest game thread", "%"],
+  "cores.cache": ["Extra cache cores", "%"], "cores.fast": ["Faster cores", "%"],
 };
 const info = k => {
   if (INFO[k]) return INFO[k];
@@ -501,6 +502,17 @@ function colorForm(s) {
     pick("Go back to", c.normal, [["", "Choose one"], ...names], q => q.dataset.normal = ""),
     pick("Screen", c.screen, [["", "Main screen" + (s.colorScreens?.find(x => x.main) ? ` (${s.colorScreens.find(x => x.main).name})` : "")], ...(s.colorScreens || []).filter(x => !x.main).map(x => [x.id, x.name])], q => q.dataset.screenPick = ""));
 }
+const HALVES = [["", "Let Windows decide"], ["cache", "Extra cache cores"], ["fast", "Faster cores"]];
+function coreForm(s) {
+  const box = $("#cores"), c = s.cores || {}, games = (s.games || []).filter(g => g.exes.length); box.dataset.state = c.state || ""; box.hidden = !c.state || !games.length;
+  $("div", box).replaceChildren(...(c.state !== "ok" ? [] : games.flatMap(g => {
+    const l = el("label", "", g.name + " "), q = el("select"), note = c.notes?.[g.name]; q.dataset.game = g.name;
+    for (const [v, t] of HALVES) { const o = el("option", "", t); o.value = v; q.append(o); }
+    q.value = q.dataset.was = c.games?.[g.name] || ""; l.append(q); return note ? [l, el("p", "hint", note)] : [l];
+  })));
+  $(":scope > .hint", box).textContent = c.state === "ok" ? "Which is best depends on the game, so compare. Close the game first. Windows asks for permission when you save, and it can take a few minutes to count. It's a setting in AMD's own driver. The game itself is never touched, with or without anti-cheat."
+    : "AMD's 3D V-Cache driver isn't installed, so this can't be set. It comes with AMD's chipset driver.";
+}
 function previewWall() {
   const s = F.background.value; $("#solid-row").hidden = s === "off"; if (s !== "off") F.solid.value = solids[s];
   $("#pick").hidden = F.backgroundFrom.value !== "picture"; const w = state?.wallpaper;
@@ -527,7 +539,7 @@ $("#open-settings").onclick = attempt(async () => {
   const quiet = s.alwaysMuted || [], sounds = [...quiet, ...(state?.mixer || []).filter(c => c.id && c.id !== "system" && !quiet.some(q => q.id === c.id))].sort((a, b) => a.name.localeCompare(b.name));
   $("#muted div").replaceChildren(...sounds.map(c => { const l = el("label", "check"), i = el("input"); i.type = "checkbox"; i.value = c.id; i.checked = quiet.some(q => q.id === c.id); l.append(i, " " + c.name); return l; }));
   if (!sounds.length) $("#muted div").append(el("p", "hint", "Programs show up here once they've made a sound."));
-  colorForm(s);
+  colorForm(s); coreForm(s);
   if (!F.backgroundFrom.value) F.backgroundFrom.value = "wallpaper";
   for (const k of ["startup", "keepOffGPU", "keepOffVCache"]) F[k].checked = s[k];
   F.games.value = (s.games || []).map(x => `${x.name} | ${x.exes.join(", ")} | ${x.url}${x.options ? " | " + x.options : ""}`).join("\n"); F.agentToken.value = ""; F.agentToken.placeholder = s.hasToken ? "Saved. Leave empty to keep it" : "";
@@ -544,7 +556,10 @@ $("#save").onclick = async () => {
   if (!box.hidden) { s.colors = { screen: $("[data-screen-pick]", box).value, normal: $("[data-normal]", box).value, games: {} }; for (const g of box.querySelectorAll("[data-game]")) s.colors.games[g.dataset.game] = g.value; }
   s.alwaysMuted = [...document.querySelectorAll("#muted input:checked")].map(i => ({ id: i.value }));
   s.solidBlur = solids.blur; s.solidClear = solids.clear;
-  try { await post("/api/settings", s); $("#settings").close(); toast("Settings saved"); } catch (e) { $("#form-error").textContent = e.message; }
+  const picks = [...document.querySelectorAll("#cores select")], b = $("#save");
+  if ($("#cores").dataset.state === "ok") s.cores = { state: "ok", games: Object.fromEntries(picks.map(q => [q.dataset.game, q.value])) };
+  b.disabled = true; $("#form-error").textContent = picks.some(q => q.value !== q.dataset.was) ? "Saving. Windows may ask for permission to change the cores." : "";
+  try { await post("/api/settings", s); $("#settings").close(); toast("Settings saved"); } catch (e) { $("#form-error").textContent = e.message; } finally { b.disabled = false; }
 };
 form.onsubmit = e => { if (e.submitter?.value !== "cancel") { e.preventDefault(); $("#save").click(); } };
 $("#connect").onclick = async () => { const n = $("#form-error"); try { await post("/api/connect-claude"); n.textContent = ""; $("#settings").close(); toast("Connected. Quit and reopen the Claude app to finish."); } catch (e) { n.textContent = e.message; } };

@@ -111,6 +111,7 @@ type App struct {
 	starting      sync.Mutex
 	sniffing      sync.Mutex
 	learned       map[string]bool // pages whose app has been looked up; only checkGames uses it
+	splits        map[string]*split
 }
 
 func newApp(cfg *Config, demo bool) *App {
@@ -282,6 +283,7 @@ func (a *App) tick(m map[string]float64, gpu string, gaming bool, interval time.
 		}
 		a.history[k] = h
 	}
+	a.countSplit(m)
 	a.state.Time, a.state.Metrics, a.state.GPUName = now, m, gpu
 	a.state.Update, a.state.Version, a.state.Helper = a.updateState(), version, a.helperVersion
 	a.state.Gaming, a.state.Interval = gaming, int(interval/time.Second)
@@ -400,10 +402,11 @@ func headerRefusesFrame(h http.Header) bool {
 
 // checkGames looks for game programs by name only; it never opens or reads them.
 func (a *App) checkGames(client *http.Client, cfg Config) {
-	running := map[string]bool{}
-	for _, n := range processNames() {
+	running, names := map[string]bool{}, processNames()
+	for _, n := range names {
 		running[strings.ToLower(n)] = true
 	}
+	a.respell(names)
 	out := make([]GameState, len(cfg.Games))
 	for i, g := range cfg.Games {
 		out[i] = GameState{Name: g.Name, URL: g.URL, Ready: true}

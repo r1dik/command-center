@@ -257,12 +257,14 @@ type settings struct {
 	AlwaysMuted    []mutedProgram    `json:"alwaysMuted"`
 	Services       []Service         `json:"services"`
 	Games          []Game            `json:"games"`
+	Cores          *coreSettings     `json:"cores,omitempty"`
 }
 
 func (a *App) getSettings(w http.ResponseWriter, r *http.Request) {
 	c := a.config()
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(settings{c.GameMode, c.OffVCache, c.SoftRender, startsWithWindows(), c.LHMURL, c.Sniffer, &c.Colors, colorProfiles(), colorScreens(), c.AgentURL, "", c.AgentToken != "", c.TrackerURL, "", len(c.TrackerKey) > 0, c.Background, c.BackgroundFrom, wallpaperChoices(), c.SolidBlur, c.SolidClear, mutedPrograms(c), c.Services, c.Games})
+	cores := a.coreSettings()
+	json.NewEncoder(w).Encode(settings{c.GameMode, c.OffVCache, c.SoftRender, startsWithWindows(), c.LHMURL, c.Sniffer, &c.Colors, colorProfiles(), colorScreens(), c.AgentURL, "", c.AgentToken != "", c.TrackerURL, "", len(c.TrackerKey) > 0, c.Background, c.BackgroundFrom, wallpaperChoices(), c.SolidBlur, c.SolidClear, mutedPrograms(c), c.Services, c.Games, &cores})
 }
 
 func (a *App) postSettings(r *http.Request) (any, error) {
@@ -360,7 +362,14 @@ func (a *App) postSettings(r *http.Request) (any, error) {
 	wake(a.wallWake)
 	wake(a.colorWake)
 	if s.Startup != startsWithWindows() {
-		return nil, setStartWithWindows(s.Startup)
+		if err := setStartWithWindows(s.Startup); err != nil {
+			return nil, err
+		}
+	}
+	if s.Cores != nil && s.Cores.State == "ok" { // last, because Windows may ask and get a no
+		if err := a.saveCores(s.Cores.Games); err != nil {
+			return nil, fmt.Errorf("Everything else is saved, but the cores weren't changed: %w", err)
+		}
 	}
 	return nil, nil
 }

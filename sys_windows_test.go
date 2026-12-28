@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/binary"
+	"maps"
 	"math"
 	"net"
 	"net/http"
@@ -496,4 +497,108 @@ func iconColors(icon uintptr) (blue, orange, green int) {
 		}
 	}
 	return
+}
+
+func TestCoreLoad(t *testing.T) {
+	was, now := make([]coreTimes, 32), make([]coreTimes, 32)
+	for i := range now { // 100 of time passes on each; the kernel's share includes idling
+		now[i] = coreTimes{idle: 95, kernel: 97, user: 3}
+		if i < 16 {
+			now[i] = coreTimes{idle: 40, kernel: 60, user: 40}
+		}
+	}
+	if c, f, ok := coreLoad(was, now, 0xffff0000); !ok || c != 60 || f != 5 {
+		t.Error(c, f, ok)
+	}
+	if _, _, ok := coreLoad(nil, now, 0xffff0000); ok {
+		t.Error("nothing to compare with yet")
+	}
+	// The real thing, pretending half of this PC's cores are the faster ones
+	a := readCoreTimes()
+	if len(a) != runtime.NumCPU() {
+		t.Fatal(len(a), "cores, not", runtime.NumCPU())
+	}
+	for end := time.Now().Add(time.Second); time.Now().Before(end); {
+	}
+	c, f, ok := coreLoad(a, readCoreTimes(), 1<<(len(a)/2)-1)
+	t.Log(c, f, ok)
+	if !ok || c+f < 10 || c > 100 || f > 100 {
+		t.Error("one core was busy the whole time")
+	}
+}
+
+func deleteTree(root syscall.Handle, path string) {
+	p, _ := syscall.UTF16PtrFromString(path)
+	advapi32.NewProc("RegDeleteTreeW").Call(uintptr(root), uintptr(unsafe.Pointer(p)))
+}
+
+func addKey(t *testing.T, path string) {
+	t.Helper()
+	if b, err := exec.Command("reg", "add", path, "/f").CombinedOutput(); err != nil {
+		t.Fatal(string(b))
+	}
+}
+
+func TestCoreList(t *testing.T) {
+	root, path := syscall.Handle(syscall.HKEY_CURRENT_USER), `Software\CommandCenterTest`
+	defer deleteTree(root, path)
+	want := map[string]uint32{"Some Game.exe": halfFast, "Other.exe": halfCache}
+	if l := readCoresAt(root, path); l.Driver || writeCoresAt(root, path, want) == nil {
+		t.Fatal("no driver, so nothing to change")
+	}
+	addKey(t, `HKCU\`+path)
+	other := `HKCU\` + path + `\Preferences\App\From AMD`
+	addKey(t, other)
+	exec.Command("reg", "add", other, "/v", "EndsWith", "/d", "Game.exe", "/f").Run()
+	exec.Command("reg", "add", other, "/v", "Type", "/t", "REG_DWORD", "/d", "1", "/f").Run()
+	check := func(want map[string]uint32) {
+		t.Helper()
+		if err := writeCoresAt(root, path, want); err != nil {
+			t.Fatal(err)
+		}
+		l := readCoresAt(root, path)
+		if !maps.Equal(l.Ours, want) || len(l.Others) != 1 || l.Others["From AMD"] != (coreLine{"Game.exe", halfCache}) {
+			t.Errorf("%+v", l)
+		}
+		b, _ := exec.Command("reg", "query", `HKCU\`+path, "/s").Output()
+		t.Log(string(b))
+	}
+	check(want)
+	if n := coreNote(Game{Name: "G", Exes: []string{"Some Game.exe"}}, "fast", readCoresAt(root, path), nil, false); !strings.Contains(n, "says the opposite") || strings.Contains(n, "yet") {
+		t.Error(n)
+	}
+	check(map[string]uint32{"some game.exe": halfCache}) // other capitals, other half, one gone
+	check(map[string]uint32{})
+}
+
+// The whole way: the app asks Windows for an administrator copy of itself, which changes the
+// driver's list. Only on GitHub's machine, which has no such driver, so the test makes its key.
+func TestChangeCores(t *testing.T) {
+	if os.Getenv("GITHUB_ACTIONS") == "" {
+		t.Skip("changes settings for the whole PC")
+	}
+	if readCores().Driver {
+		t.Skip("a real driver is here")
+	}
+	exe := filepath.Join(t.TempDir(), "Command Center.exe")
+	if b, err := exec.Command("go", "build", "-ldflags", "-H=windowsgui", "-o", exe, ".").CombinedOutput(); err != nil {
+		t.Fatal(string(b))
+	}
+	want := map[string]uint32{"Some Game.exe": halfFast, "Other.exe": halfCache}
+	if err := changeCoresWith(exe, want); err == nil || readCores().Driver {
+		t.Error("made a list with no driver to read it: ", err)
+	}
+	defer deleteTree(coreDriverRoot, coreDriver)
+	addKey(t, `HKLM\`+coreDriver)
+	for _, w := range []map[string]uint32{want, {"Other.exe": halfFast}, {}} {
+		if err := changeCoresWith(exe, w); err != nil {
+			t.Fatal(err)
+		}
+		if l := readCores(); !maps.Equal(l.Ours, w) {
+			t.Errorf("%+v", l)
+		}
+	}
+	if exec.Command(exe, "cores", "nonsense").Run() == nil {
+		t.Error("took nonsense")
+	}
 }

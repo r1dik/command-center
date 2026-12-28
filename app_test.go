@@ -861,3 +861,75 @@ func TestColors(t *testing.T) {
 		t.Error("checks")
 	}
 }
+
+func TestCores(t *testing.T) {
+	games := []Game{{Name: "A", Exes: []string{"A.exe", "A Launcher.exe"}}, {Name: "B", Exes: []string{"b.exe"}}, {Name: "C", Exes: []string{"a.EXE"}}, {Name: "D"}}
+	want, err := wantedCores(games, map[string]string{"A": "cache", "B": "fast"})
+	if err != nil || len(want) != 3 || want["A.exe"] != halfCache || want["A Launcher.exe"] != halfCache || want["b.exe"] != halfFast {
+		t.Error(want, err)
+	}
+	if back, err := unpackCores(packCores(want)); err != nil || len(back) != 3 || back["A Launcher.exe"] != halfCache {
+		t.Error(back, err)
+	}
+	if _, err := wantedCores(games, map[string]string{"A": "cache", "C": "fast"}); err == nil {
+		t.Error("one program can't be on both halves")
+	}
+	for _, bad := range []map[string]uint32{{`..\\x.exe`: 1}, {"x": 1}, {"x.exe": 2}, {`"x.exe`: 0}} {
+		if _, err := unpackCores(packCores(bad)); err == nil {
+			t.Error("took ", bad)
+		}
+	}
+	for _, bad := range []string{"", "!", "bnVsbA"} { // the last is "null"
+		if _, err := unpackCores(bad); err == nil {
+			t.Error("took ", bad)
+		}
+	}
+
+	a, s := testApp(t)
+	login := map[string]string{"Cookie": cookieName + "=" + a.cfg.UIToken, "Origin": s.URL}
+	a.changeConfig(func(c *Config) error {
+		c.Games = []Game{{"A", []string{"a.exe"}, "https://example.com", ""}}
+		return nil
+	})
+	save := func(cores string) (int, string) {
+		_, now := do(t, "GET", s.URL+"/api/settings", "", login)
+		var m map[string]any
+		if json.Unmarshal([]byte(now), &m) != nil {
+			t.Fatal(now)
+		}
+		m["cores"] = json.RawMessage(cores)
+		b, _ := json.Marshal(m)
+		return do(t, "POST", s.URL+"/api/settings", string(b), login)
+	}
+	if code, b := save(`{"state":"ok","games":{"A":"fast","Gone":"cache"}}`); code != 200 || len(a.config().Cores) != 1 || a.config().Cores["A"] != "fast" {
+		t.Error(code, b, a.config().Cores)
+	}
+	if code, _ := save(`{"state":"ok","games":{"A":"both"}}`); code != 400 || a.config().Cores["A"] != "fast" {
+		t.Error("took nonsense")
+	}
+	a.respell([]string{"A.exe", "other.exe"})
+	if g := a.config().Games[0]; g.Exes[0] != "A.exe" {
+		t.Error(g)
+	}
+	if code, _ := save(`{"state":"ok","games":{"A":""}}`); code != 200 || len(a.config().Cores) != 0 {
+		t.Error("not back to normal", a.config().Cores)
+	}
+
+	play := func(on bool, n int) {
+		a.mu.Lock()
+		a.state.Games = []GameState{{Name: "A", Running: on}}
+		a.mu.Unlock()
+		for range n {
+			a.tick(map[string]float64{"cores.cache": 45, "cores.fast": 5}, "", true, time.Second)
+		}
+	}
+	play(true, 20)
+	play(false, 5)
+	if n := a.coreSettings().Notes["A"]; !strings.Contains(n, "90% of the PC's work") {
+		t.Error(n)
+	}
+	play(true, 3)
+	if n := a.coreSettings().Notes["A"]; n != "" {
+		t.Error("too early to say: ", n)
+	}
+}

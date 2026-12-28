@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/binary"
 	"fmt"
-	"math/bits"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -48,6 +47,7 @@ type source struct {
 	gpu                *nvml
 	watch              boundWatch
 	list               []byte // Windows' list of programs, kept while a game runs
+	cores              []coreTimes
 }
 
 func newSource() *source {
@@ -74,6 +74,13 @@ func (s *source) cpu() (float64, bool) {
 func (s *source) read(m map[string]float64) string {
 	if v, ok := s.cpu(); ok {
 		m["cpu.usage"] = v
+	}
+	if fast := fastCores(); fast != 0 {
+		now := readCoreTimes()
+		if c, f, ok := coreLoad(s.cores, now, fast); ok {
+			m["cores.cache"], m["cores.fast"] = c, f
+		}
+		s.cores = now
 	}
 	var ms struct {
 		length, load                                             uint32
@@ -225,19 +232,7 @@ func offVCacheMask(b []byte) uint64 {
 
 func beQuiet(offVCache bool) {
 	pSetPriority.Call(self, 0x4000) // below normal; Edge inherits it
-	if !offVCache {
-		return
-	}
-	var n uint32
-	pProcInfoEx.Call(2, 0, uintptr(unsafe.Pointer(&n)))
-	if n == 0 {
-		return
-	}
-	b := make([]byte, n)
-	if r, _, _ := pProcInfoEx.Call(2, uintptr(unsafe.Pointer(&b[0])), uintptr(unsafe.Pointer(&n))); r == 0 {
-		return
-	}
-	if mask := offVCacheMask(b[:n]); bits.OnesCount64(mask) >= 4 {
+	if mask := fastCores(); offVCache && mask != 0 {
 		pSetAffinity.Call(self, uintptr(mask))
 	}
 }

@@ -50,3 +50,8 @@ func colorProfiles() []colorProfile            { return nil }
 func colorScreens() []colorScreen              { return nil }
 func currentProfile(string) string             { return "" }
 func applyProfile(_, _ string) (string, error) { return "", errors.New("windows only") }
+
+func fastCores() uint64                   { return 0 }
+func readCores() coreList                 { return coreList{} }
+func changeCores(map[string]uint32) error { return errors.New("windows only") }
+func runCores(string) error               { return errors.New("windows only") }
