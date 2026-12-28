@@ -486,6 +486,51 @@ $("#check").onclick = async () => {
   } catch (e) { t.textContent = "Couldn't check: " + e.message; } finally { b.disabled = false; }
 };
 
+// ---- what's slowing me down ----
+// Read only while it's open. Rows keep their place while the pointer is on the list or a question is
+// open, so nothing moves under a press.
+const slow = { rows: new Map(), timer: 0, run: null };
+const KIND = { game: "Your game", self: "This dashboard", guard: "Anti-cheat", windows: "Part of Windows", service: "Runs as a service" };
+function slowRow(p) {
+  const li = el("li"), text = el("div", "who"), name = el("b"), note = el("span"), cpu = el("span", "num"), mem = el("span", "num"), end = el("button", "", "Close"), ask = el("div", "ask"), r = { li, id: p.id, asking: false };
+  text.append(name, note); end.setAttribute("aria-label", "Close " + p.name); ask.hidden = true; li.append(text, cpu, mem, end, ask);
+  const stop = () => { r.asking = false; ask.hidden = true; ask.replaceChildren(); end.hidden = !!r.kind; };
+  // Says what would be lost, and does it only on the second press.
+  const question = (words, yes, force) => {
+    r.asking = true; end.hidden = true; ask.hidden = false; const go = el("button", "sure", yes), no = el("button", "", force ? "Leave it" : "Keep it open"); no.onclick = () => { stop(); end.focus(); };
+    go.onclick = async () => {
+      go.disabled = no.disabled = true; go.textContent = force ? "Ending" : "Closing";
+      try { const d = await post("/api/close-program", { id: p.id, force }); if (!d.left) { toast(name.textContent + " is closed"); li.remove(); slow.rows.delete(p.id); return; } question(d.says + " Ending it loses anything unsaved.", "End it now", true); }
+      catch (e) { stop(); toast(e.message); }
+    };
+    ask.replaceChildren(el("p", "", words), go, no); no.focus();
+  };
+  end.onclick = () => question(r.lose, "Close it", false);
+  r.draw = p => {
+    r.kind = p.kind; r.lose = p.lose; set(name, p.name); name.title = p.name; set(note, KIND[p.kind] || ""); if (!r.asking) end.hidden = !!p.kind;
+    set(cpu, p.cpu < .1 ? "0%" : p.cpu < 10 ? p.cpu.toFixed(1) + "%" : Math.round(p.cpu) + "%"); set(mem, p.memory < .1 ? "under 0.1 GB" : p.memory.toFixed(1) + " GB"); li.classList.toggle("busy", p.cpu >= 5 && !p.kind);
+  };
+  return r;
+}
+function slowDraw(l) {
+  set($("#slow-says"), l.says); const list = $("#slow-list"), hold = list.matches(":hover") || list.contains(document.activeElement) || [...slow.rows.values()].some(r => r.asking);
+  for (const p of l.programs) { if (!slow.rows.has(p.id)) { const r = slowRow(p); slow.rows.set(p.id, r); list.append(r.li); } slow.rows.get(p.id).draw(p); }
+  const ids = l.programs.map(p => p.id); for (const [id, r] of slow.rows) if (!ids.includes(id) && !hold) { r.li.remove(); slow.rows.delete(id); }
+  if (!hold) ids.forEach((id, i) => { const n = slow.rows.get(id).li; if (list.children[i] !== n) list.insertBefore(n, list.children[i]); });
+}
+async function slowLook(run) {
+  if (slow.run !== run) return;
+  if (!document.hidden) try { const r = await fetch("/api/programs"); if (!r.ok) throw 0; const l = await r.json(); if (slow.run === run) slowDraw(l); } catch { if (slow.run === run) set($("#slow-says"), "Couldn't read the list of programs."); }
+  if (slow.run === run) slow.timer = setTimeout(slowLook, 3000, run);
+}
+function showSlow(on) {
+  $("#slow").hidden = !on; $("#slow-open").setAttribute("aria-expanded", on); clearTimeout(slow.timer); slow.run = null; for (const r of slow.rows.values()) r.li.remove(); slow.rows.clear();
+  if (on) { set($("#slow-says"), "Looking"); slowLook(slow.run = {}); }
+}
+$("#slow-open").onclick = () => showSlow($("#slow").hidden);
+$("#slow-close").onclick = () => { showSlow(false); $("#slow-open").focus(); };
+addEventListener("keydown", e => { if (e.key === "Escape" && !$("#slow").hidden && !$("#settings").open) $("#slow-close").click(); });
+
 // ---- settings ----
 const form = $("#form"), F = form.elements;
 const solids = {};

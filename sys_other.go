@@ -69,3 +69,7 @@ func forgetCores(movedItem, []uint32)       {}
 func startWatch() *exec.Cmd                 { return nil }
 func runWatch(string) error                 { return errors.New("windows only") }
 func dashboardPrograms() []uint32           { return nil }
+
+func ownPID() uint32                    { return 0 }
+func askToClose([]running) (int, error) { return 0, errors.New("windows only") }
+func endPrograms([]running) error       { return errors.New("windows only") }

@@ -122,6 +122,7 @@ type App struct {
 	foundAt time.Time
 
 	mover    mover
+	slow     slowWatch
 	checking sync.Mutex // one setup check at a time
 }
 

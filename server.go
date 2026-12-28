@@ -97,6 +97,20 @@ func (a *App) handler(port int) http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(a.refreshSetup())
 	})
+	ui.HandleFunc("GET /api/programs", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(a.slowPrograms())
+	})
+	post("/api/close-program", func(r *http.Request) (any, error) {
+		var in struct {
+			ID    string
+			Force bool
+		}
+		if json.NewDecoder(r.Body).Decode(&in) != nil || in.ID == "" {
+			return nil, errors.New("couldn't read that")
+		}
+		return a.closeProgram(in.ID, in.Force)
+	})
 	post("/api/setup/{do}", func(r *http.Request) (any, error) {
 		var in struct{ ID string }
 		if json.NewDecoder(r.Body).Decode(&in) != nil {

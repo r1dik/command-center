@@ -29,11 +29,19 @@
     <button id="arrange" aria-pressed="false">Arrange</button>
     <button id="full">Full screen</button>
     <button id="volume" aria-pressed="false">Volume</button>
+    <button id="slow-open" aria-expanded="false" aria-controls="slow" title="What's slowing me down?">Programs</button>
     <button id="open-settings">Settings</button>
     <button id="close-game">Close page</button>
   </nav>
 </header>
 <main id="grid"></main>
+<section id="slow" aria-labelledby="slow-title" hidden>
+  <h2 id="slow-title">What's slowing me down?</h2>
+  <button id="slow-close" aria-label="Close this list"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+  <p id="slow-says" role="status"></p>
+  <div class="slow-head" aria-hidden="true"><span></span><span>Processor</span><span>Memory</span><span></span></div>
+  <ul id="slow-list"></ul>
+</section>
 <div id="toast" role="status" hidden></div>
 <div id="tip" hidden></div>
 <dialog id="settings">
