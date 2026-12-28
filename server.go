@@ -63,6 +63,10 @@ func (a *App) handler(port int) http.Handler {
 	ui.HandleFunc("GET /panel/{id}", a.servePanel)
 	ui.HandleFunc("GET /api/events", a.serveEvents)
 	ui.HandleFunc("GET /api/settings", a.getSettings)
+	ui.HandleFunc("GET /api/found-games", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(a.findGames())
+	})
 
 	post := func(path string, fn func(*http.Request) (any, error)) {
 		ui.HandleFunc("POST "+path, func(w http.ResponseWriter, r *http.Request) {
@@ -367,7 +371,7 @@ func (a *App) postSettings(r *http.Request) (any, error) {
 		}
 	}
 	if s.Cores != nil && s.Cores.State == "ok" { // last, because Windows may ask and get a no
-		if err := a.saveCores(s.Cores.Games); err != nil {
+		if err := a.saveCores(s.Cores.Games, s.Cores.More); err != nil {
 			return nil, fmt.Errorf("Everything else is saved, but the cores weren't changed: %w", err)
 		}
 	}

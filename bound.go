@@ -198,6 +198,11 @@ func (a *App) runningGame() (target, bool) {
 			}
 		}
 	}
+	for _, g := range a.cfg.CoreGames {
+		if a.on[g.Name] {
+			return target{name: g.Name, exes: g.Exes, listed: true}, true
+		}
+	}
 	return target{}, false
 }
 

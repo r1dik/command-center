@@ -202,7 +202,7 @@ func changeCores(want map[string]uint32) error {
 
 func changeCoresWith(exe string, want map[string]uint32) error {
 	args := "cores " + packCores(want)
-	if len(args) > 2000 {
+	if len(args) > 12000 {
 		return errors.New("that's too many programs to choose cores for")
 	}
 	runtime.LockOSThread()

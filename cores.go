@@ -41,6 +41,7 @@ type coreList struct {
 type coreSettings struct {
 	State string            `json:"state"` // empty when both halves are the same, no-driver, or ok
 	Games map[string]string `json:"games"` // game name to cache or fast
+	More  []FoundGame       `json:"more"`  // the ones that aren't in the list with pages
 	Notes map[string]string `json:"notes,omitempty"`
 }
 
@@ -55,7 +56,7 @@ func checkCores(choices map[string]string) error {
 	for g, c := range choices {
 		if c == "" {
 			delete(choices, g)
-		} else if c != "cache" && c != "fast" || len(g) > 40 {
+		} else if c != "cache" && c != "fast" || len(g) > 200 {
 			return errors.New("choose the extra cache cores or the faster ones")
 		}
 	}
@@ -91,6 +92,45 @@ func wantedCores(games []Game, choices map[string]string) (map[string]uint32, er
 	return out, nil
 }
 
+// settleCores keeps only games with a choice. One that has a page by now, going by its program,
+// goes by the name it has there.
+func settleCores(games []Game, found []FoundGame, choices map[string]string) ([]Game, map[string]string, error) {
+	more, out := []Game(nil), map[string]string{}
+	for _, g := range games {
+		if c := choices[g.Name]; c != "" {
+			out[g.Name] = c
+		}
+	}
+	for _, f := range found {
+		c := choices[f.Name]
+		if c == "" {
+			continue
+		}
+		if f.Name == "" || len(f.Name) > 200 || hasControl(f.Name) || len(f.Exes) == 0 || len(f.Exes) > 6 {
+			return nil, nil, errors.New("that game needs a name and a program")
+		}
+		same := func(g Game) bool {
+			return slices.ContainsFunc(g.Exes, func(e string) bool {
+				return slices.ContainsFunc(f.Exes, func(x string) bool { return strings.EqualFold(e, x) })
+			})
+		}
+		if i := slices.IndexFunc(games, same); i >= 0 {
+			if n := games[i].Name; n != f.Name && out[n] == "" {
+				out[n] = c
+			}
+			continue
+		}
+		if slices.ContainsFunc(games, func(g Game) bool { return g.Name == f.Name }) || slices.ContainsFunc(more, func(g Game) bool { return g.Name == f.Name }) {
+			return nil, nil, fmt.Errorf("there are two games called %s", f.Name)
+		}
+		more, out[f.Name] = append(more, Game{Name: f.Name, Exes: f.Exes}), c
+	}
+	if len(more) > 100 {
+		return nil, nil, errors.New("that's too many games to choose cores for")
+	}
+	return more, out, nil
+}
+
 // packCores and unpackCores carry the list to the copy that runs as administrator, as one plain word.
 func packCores(want map[string]uint32) string {
 	b, _ := json.Marshal(want)
@@ -113,17 +153,20 @@ func unpackCores(s string) (map[string]uint32, error) {
 
 // saveCores hands the choices to AMD's driver and then remembers them. Windows asks first, and only
 // when something is different.
-func (a *App) saveCores(choices map[string]string) error {
+func (a *App) saveCores(choices map[string]string, found []FoundGame) error {
+	if choices == nil {
+		choices = map[string]string{}
+	}
 	if err := checkCores(choices); err != nil {
 		return err
 	}
 	cfg := a.config()
-	for g := range choices { // a game that was taken out or renamed
-		if !slices.ContainsFunc(cfg.Games, func(x Game) bool { return x.Name == g }) {
-			delete(choices, g)
-		}
+	more, choices, err := settleCores(cfg.Games, found, choices)
+	if err != nil {
+		return err
 	}
-	want, err := wantedCores(cfg.Games, choices)
+	all := append(slices.Clone(cfg.Games), more...)
+	want, err := wantedCores(all, choices)
 	if err != nil {
 		return err
 	}
@@ -153,12 +196,12 @@ func (a *App) saveCores(choices map[string]string) error {
 			}
 		}
 	}
-	return a.changeConfig(func(c *Config) error { c.Cores = choices; return nil })
+	return a.changeConfig(func(c *Config) error { c.Cores, c.CoreGames = choices, more; return nil })
 }
 
 func (a *App) coreSettings() coreSettings {
 	cfg := a.config()
-	s := coreSettings{Games: map[string]string{}, Notes: map[string]string{}}
+	s := coreSettings{Games: map[string]string{}, More: []FoundGame{}, Notes: map[string]string{}}
 	list := coreList{Driver: true}
 	if !a.demo {
 		if fastCores() == 0 {
@@ -172,11 +215,20 @@ func (a *App) coreSettings() coreSettings {
 	s.State = "ok"
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	for _, g := range cfg.Games {
-		if c := cfg.Cores[g.Name]; c != "" {
-			s.Games[g.Name] = c
-		}
-		s.Notes[g.Name] = coreNote(g, cfg.Cores[g.Name], list, a.splits[g.Name], a.demo)
+	before := []FoundGame{}
+	for _, g := range cfg.CoreGames {
+		before = append(before, FoundGame{g.Name, g.Exes})
+	}
+	more, choices, err := settleCores(cfg.Games, before, cfg.Cores)
+	if err != nil { // a page was given the name of another game
+		more, choices = cfg.CoreGames, cfg.Cores
+	}
+	s.Games = choices
+	for _, g := range more {
+		s.More = append(s.More, FoundGame{g.Name, g.Exes})
+	}
+	for _, g := range append(slices.Clone(cfg.Games), more...) {
+		s.Notes[g.Name] = coreNote(g, choices[g.Name], list, a.splits[g.Name], a.demo)
 	}
 	return s
 }
@@ -212,20 +264,26 @@ func (a *App) countSplit(m map[string]float64) {
 	if !ok {
 		return
 	}
-	for _, g := range a.state.Games {
-		sp := a.splits[g.Name]
-		if g.Running && (sp == nil || !sp.on) {
+	count := func(name string, running bool) {
+		sp := a.splits[name]
+		if running && (sp == nil || !sp.on) {
 			if sp = (&split{on: true}); a.splits == nil {
 				a.splits = map[string]*split{}
 			}
-			a.splits[g.Name] = sp
+			a.splits[name] = sp
 		}
 		if sp == nil {
-			continue
+			return
 		}
-		if sp.on = g.Running; sp.on {
+		if sp.on = running; sp.on {
 			sp.cache, sp.fast, sp.readings = sp.cache+cache, sp.fast+m["cores.fast"], sp.readings+1
 		}
+	}
+	for _, g := range a.state.Games {
+		count(g.Name, g.Running)
+	}
+	for _, g := range a.cfg.CoreGames {
+		count(g.Name, a.on[g.Name])
 	}
 }
 
@@ -247,7 +305,13 @@ func (a *App) respell(names []string) {
 		}
 		return changed
 	}
-	if fix(slices.Clone(a.config().Games)) {
-		a.changeConfig(func(c *Config) error { fix(c.Games); return nil })
+	cfg := a.config()
+	if g, more := fix(slices.Clone(cfg.Games)), fix(slices.Clone(cfg.CoreGames)); g || more {
+		a.changeConfig(func(c *Config) error {
+			c.CoreGames = slices.Clone(c.CoreGames)
+			fix(c.Games)
+			fix(c.CoreGames)
+			return nil
+		})
 	}
 }

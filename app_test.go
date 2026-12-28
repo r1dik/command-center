@@ -915,6 +915,37 @@ func TestCores(t *testing.T) {
 		t.Error("not back to normal", a.config().Cores)
 	}
 
+	// A game that was found on the PC and has no page
+	a.changeConfig(func(c *Config) error { c.Games[0].Name = "My game"; return nil })
+	if code, b := save(`{"state":"ok","games":{"My game":"","Found":"fast","Not picked":"","Same":"cache"},"more":[{"name":"Found","exes":["Found.exe"]},{"name":"Not picked","exes":["n.exe"]},{"name":"Same","exes":["a.exe"]}]}`); code != 200 {
+		t.Error(b)
+	}
+	if c := a.config(); len(c.CoreGames) != 1 || c.CoreGames[0].Exes[0] != "Found.exe" || len(c.Games) != 1 || len(c.Cores) != 2 || c.Cores["My game"] != "cache" || c.Cores["Found"] != "fast" {
+		t.Errorf("%+v %v", c.CoreGames, c.Cores)
+	}
+	if s := a.coreSettings(); len(s.More) != 1 || s.More[0].Name != "Found" {
+		t.Errorf("%+v", s)
+	}
+	a.on = map[string]bool{"Found": true}
+	if g, ok := a.runningGame(); !ok || g.name != "Found" || !g.is(7, "found.EXE") {
+		t.Error("the bound label misses it")
+	}
+	if len(a.state.Games) != 0 { // so the game panel has no page to open for it
+		t.Error(a.state.Games)
+	}
+	a.changeConfig(func(c *Config) error {
+		c.Games = append(c.Games, Game{"Its page", []string{"found.exe"}, "https://example.com", ""})
+		return nil
+	})
+	if s := a.coreSettings(); len(s.More) != 0 || s.Games["Its page"] != "fast" {
+		t.Errorf("not carried over to the page: %+v", s)
+	}
+	if code, _ := save(`{"state":"ok","games":{"My game":"","Its page":""}}`); code != 200 || len(a.config().Cores)+len(a.config().CoreGames) != 0 {
+		t.Error("not back to normal", a.config().Cores)
+	}
+	a.changeConfig(func(c *Config) error { c.Games = c.Games[:1]; c.Games[0].Name = "A"; return nil })
+	a.on = nil
+
 	play := func(on bool, n int) {
 		a.mu.Lock()
 		a.state.Games = []GameState{{Name: "A", Running: on}}
@@ -931,5 +962,73 @@ func TestCores(t *testing.T) {
 	play(true, 3)
 	if n := a.coreSettings().Notes["A"]; n != "" {
 		t.Error("too early to say: ", n)
+	}
+}
+
+func TestFindGames(t *testing.T) {
+	d := t.TempDir()
+	put := func(size int, parts ...string) string {
+		p := filepath.Join(append([]string{d}, parts...)...)
+		os.MkdirAll(filepath.Dir(p), 0o700)
+		os.WriteFile(p, make([]byte, size), 0o600)
+		return p
+	}
+	text := func(s string, parts ...string) { os.WriteFile(put(0, parts...), []byte(s), 0o600) }
+	quoted := func(p string) string { return strings.ReplaceAll(p, `\`, `\\`) }
+
+	text(`"libraryfolders" { "0" { "path" "`+quoted(filepath.Join(d, "steam"))+`" } "1" { "path" "`+quoted(filepath.Join(d, "lib two"))+`" } }`, "steam", "steamapps", "libraryfolders.vdf")
+	app := func(lib, id, name, dir string) {
+		text(`"AppState" { "appid" "`+id+`" "name" "`+name+`" "installdir" "`+dir+`" "UserConfig" { "language" "english" } }`, lib, "steamapps", "appmanifest_"+id+".acf")
+	}
+	app("steam", "1", "Unreal Thing™", "UnrealThing")
+	put(200, "steam", "steamapps", "common", "UnrealThing", "UnrealThing.exe")
+	put(9000, "steam", "steamapps", "common", "UnrealThing", "Thing", "Binaries", "Win64", "Thing-Win64-Shipping.exe")
+	put(90000, "steam", "steamapps", "common", "UnrealThing", "Engine", "Extras", "UEPrereqSetup_x64.exe")
+	app("lib two", "2", "Farm Days", "farm")
+	put(100, "lib two", "steamapps", "common", "farm", "FD.exe")
+	put(100, "lib two", "steamapps", "common", "farm", "FD_Data", "x.assets")
+	put(5000, "lib two", "steamapps", "common", "farm", "UnityCrashHandler64.exe")
+	put(9000, "lib two", "steamapps", "common", "farm", "tool.exe")
+	app("lib two", "3", "Gone", "gone") // still listed, but its folder is empty
+	app("steam", "228980", "Steamworks Common Redistributables", "Steamworks Shared")
+	put(10, "steam", "steamapps", "common", "Steamworks Shared", "x.exe")
+	shops := steamGames(filepath.Join(d, "steam"))
+	if len(shops) != 3 {
+		t.Errorf("%+v", shops)
+	}
+
+	put(10, "epic", "Rocket", "Bin", "Rocket.exe")
+	text(`{"DisplayName":"Rocket Ball","InstallLocation":"`+quoted(filepath.Join(d, "epic", "Rocket"))+`","LaunchExecutable":"Bin/Rocket.exe","AppCategories":["public","games"]}`, "manifests", "a.item")
+	text(`{"DisplayName":"An engine","InstallLocation":"x","LaunchExecutable":"e.exe","AppCategories":["engines"]}`, "manifests", "b.item")
+	put(10, "xbox", "Sky Sim", "Content", "Sky.exe")
+	text(`<Game><ExecutableList><Executable Name="Dev.exe" IsDevOnly="true"/><Executable Name="Sky.exe" Id="Game"/></ExecutableList><ShellVisuals DefaultDisplayName="Sky Simulator" /></Game>`, "xbox", "Sky Sim", "Content", "MicrosoftGame.config")
+	shops = append(append(shops, epicGames(filepath.Join(d, "manifests"))...), xboxGames(filepath.Join(d, "xbox"))...)
+
+	demons := filepath.Join(d, "Demons IV")
+	put(9000, "Demons IV", "Demons IV Launcher.exe")
+	put(8000, "Demons IV", "Demons IV.exe")
+	put(9900, "Demons IV", "BlizzardError.exe")
+	shops = append(shops, installed{"Demons IV", demons, ""})
+
+	played := []string{`C:\Games\Escape\EscapeRoom.exe`, `C:\Browser\firefox.exe`, `C:\x\Some Launcher.exe`, `D:\Old\escaperoom.exe`}
+	got := mergeGames(shops, played, time.Now().Add(time.Minute))
+	want := map[string]string{"Unreal Thing": "Thing-Win64-Shipping.exe", "Farm Days": "FD.exe", "Rocket Ball": "Rocket.exe", "Sky Simulator": "Sky.exe", "Demons IV": "Demons IV.exe", "Escape Room": "EscapeRoom.exe"}
+	if len(got) != len(want) {
+		t.Errorf("%+v", got)
+	}
+	for _, g := range got {
+		if want[g.Name] != g.Exes[0] {
+			t.Errorf("%+v", g)
+		}
+	}
+	// With no time to search folders, what Windows saw running still counts
+	got = mergeGames([]installed{{"Mystery", `C:\Games\Mystery`, ""}, {"Unknown", d, ""}}, []string{`c:\games\mystery\bin\mlaunch.exe`, `C:\Games\Mystery\CrashReportClient.exe`}, time.Time{})
+	if len(got) != 1 || got[0].Name != "Mystery" || got[0].Exes[0] != "mlaunch.exe" {
+		t.Errorf("%+v", got)
+	}
+	for exe, want := range map[string]string{"EscapeFromCity.exe": "Escape From City", "Pal-Win64-Shipping.exe": "Pal", "game_x64.exe": "Game", "x64.exe": "X64", "RPG2.exe": "RPG2"} {
+		if n := niceName(exe); n != want {
+			t.Errorf("%s: %q", exe, n)
+		}
 	}
 }

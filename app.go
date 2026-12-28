@@ -112,6 +112,11 @@ type App struct {
 	sniffing      sync.Mutex
 	learned       map[string]bool // pages whose app has been looked up; only checkGames uses it
 	splits        map[string]*split
+	on            map[string]bool // which of cfg.CoreGames are running
+
+	finding sync.Mutex // for the two below
+	found   []FoundGame
+	foundAt time.Time
 }
 
 func newApp(cfg *Config, demo bool) *App {
@@ -429,8 +434,14 @@ func (a *App) checkGames(client *http.Client, cfg Config) {
 		}
 		out[i].Window = a.refusesFrame(client, g.URL)
 	}
+	on := map[string]bool{}
+	for _, g := range cfg.CoreGames {
+		for _, e := range g.Exes {
+			on[g.Name] = on[g.Name] || running[strings.ToLower(e)]
+		}
+	}
 	a.mu.Lock()
-	a.state.Games = out
+	a.state.Games, a.on = out, on
 	a.mu.Unlock()
 }
 
