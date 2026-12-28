@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/binary"
+	"fmt"
 	"maps"
 	"math"
 	"net"
@@ -11,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -598,7 +600,46 @@ func TestChangeCores(t *testing.T) {
 			t.Errorf("%+v", l)
 		}
 	}
+	many := map[string]uint32{}
+	for i := range 100 {
+		many[fmt.Sprintf("A game with a long name %d-Win64-Shipping.exe", i)] = uint32(i % 2)
+	}
+	for _, w := range []map[string]uint32{many, {}} {
+		if err := changeCoresWith(exe, w); err != nil || !maps.Equal(readCores().Ours, w) {
+			t.Error(len(w), len(readCores().Ours), err)
+		}
+	}
 	if exec.Command(exe, "cores", "nonsense").Run() == nil {
 		t.Error("took nonsense")
+	}
+}
+
+// What Windows itself keeps, on GitHub's machine only, because it adds things to those lists.
+func TestGameLists(t *testing.T) {
+	shops, played := gameLists()
+	t.Log(len(shops), len(played), "running:", len(windowPrograms()))
+	if os.Getenv("GITHUB_ACTIONS") == "" {
+		return
+	}
+	d := t.TempDir()
+	exe := filepath.Join(d, "Cave Game", "CaveGame.exe")
+	os.MkdirAll(filepath.Dir(exe), 0o700)
+	os.WriteFile(exe, []byte("MZ"), 0o600)
+	add := func(key string, vals ...string) {
+		for i := 0; i < len(vals); i += 2 {
+			if b, err := exec.Command("reg", "add", key, "/v", vals[i], "/d", vals[i+1], "/f").CombinedOutput(); err != nil {
+				t.Fatal(string(b))
+			}
+		}
+		t.Cleanup(func() { exec.Command("reg", "delete", key, "/f").Run() })
+	}
+	add(`HKCU\System\GameConfigStore\Children\cc-test`, "MatchedExeFullPath", exe)
+	add(`HKCU\System\GameConfigStore\Children\cc-test-gone`, "MatchedExeFullPath", exe+"x.exe")
+	add(`HKLM\SOFTWARE\WOW6432Node\GOG.com\Games\1`, "gameName", "Old Quest", "path", `C:\GOG\Old Quest`, "exe", `C:\GOG\Old Quest\quest.exe`)
+	add(`HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\cc-test`, "DisplayName", "Demons IV", "Publisher", "Blizzard Entertainment", "InstallLocation", `C:\Demons IV`)
+	shops, played = gameLists()
+	t.Log(shops, played)
+	if !slices.Contains(played, exe) || slices.Contains(played, exe+"x.exe") || !slices.Contains(shops, installed{"Old Quest", `C:\GOG\Old Quest`, `C:\GOG\Old Quest\quest.exe`}) || !slices.Contains(shops, installed{Name: "Demons IV", Dir: `C:\Demons IV`}) {
+		t.Error("missing")
 	}
 }

@@ -503,16 +503,38 @@ function colorForm(s) {
     pick("Screen", c.screen, [["", "Main screen" + (s.colorScreens?.find(x => x.main) ? ` (${s.colorScreens.find(x => x.main).name})` : "")], ...(s.colorScreens || []).filter(x => !x.main).map(x => [x.id, x.name])], q => q.dataset.screenPick = ""));
 }
 const HALVES = [["", "Let Windows decide"], ["cache", "Extra cache cores"], ["fast", "Faster cores"]];
-function coreForm(s) {
-  const box = $("#cores"), c = s.cores || {}, games = (s.games || []).filter(g => g.exes.length); box.dataset.state = c.state || ""; box.hidden = !c.state || !games.length;
-  $("div", box).replaceChildren(...(c.state !== "ok" ? [] : games.flatMap(g => {
-    const l = el("label", "", g.name + " "), q = el("select"), note = c.notes?.[g.name]; q.dataset.game = g.name;
-    for (const [v, t] of HALVES) { const o = el("option", "", t); o.value = v; q.append(o); }
-    q.value = q.dataset.was = c.games?.[g.name] || ""; l.append(q); return note ? [l, el("p", "hint", note)] : [l];
-  })));
-  $(":scope > .hint", box).textContent = c.state === "ok" ? "Which is best depends on the game, so compare. Close the game first. Windows asks for permission when you save, and it can take a few minutes to count. It's a setting in AMD's own driver. The game itself is never touched, with or without anti-cheat."
-    : "AMD's 3D V-Cache driver isn't installed, so this can't be set. It comes with AMD's chipset driver.";
+// The games that have a choice or a page come first, then whatever else is found on this PC.
+const twins = (a, b) => a.some(x => b.some(y => x.toLowerCase() === y.toLowerCase()));
+function coreRow(g, listed, choice, note) {
+  const box = $("#core-rows"), l = el("label"), n = el("span", "", g.name), q = el("select"), names = [...box.querySelectorAll("select")];
+  if (names.some(x => twins(x.game.exes, g.exes))) return names.find(x => twins(x.game.exes, g.exes));
+  if (names.some(x => x.game.name === g.name)) g = { ...g, name: `${g.name} (${g.exes[0]})` };
+  n.textContent = g.name; if (!listed) n.append(el("small", "", g.exes.join(", "))); l.title = g.exes.join(", ");
+  for (const [v, t] of HALVES) { const o = el("option", "", t); o.value = v; q.append(o); }
+  q.game = g; q.listed = listed; q.value = q.was = choice || ""; l.append(n, q); box.append(l); if (note) box.append(el("p", "hint", note)); return q;
 }
+async function coreForm(s) {
+  const box = $("#cores"), c = s.cores || {}, add = $("#core-add"), look = $("#core-look"); box.dataset.state = c.state || ""; box.hidden = !c.state;
+  $("#core-rows").replaceChildren(); $("#core-more").hidden = c.state !== "ok"; look.textContent = "";
+  $("#core-about").textContent = c.state === "ok" ? "Which is best depends on the game, so compare. Close the game first. Windows asks for permission when you save, and it can take a few minutes to count. It's a setting in AMD's own driver. The game itself is never touched, with or without anti-cheat."
+    : "AMD's 3D V-Cache driver isn't installed, so this can't be set. It comes with AMD's chipset driver.";
+  if (c.state !== "ok") return;
+  for (const g of (s.games || []).filter(g => g.exes.length)) coreRow(g, true, c.games?.[g.name], c.notes?.[g.name]);
+  for (const g of c.more || []) coreRow(g, false, c.games?.[g.name], c.notes?.[g.name]);
+  const run = coreForm.run = {}; add.replaceChildren(new Option("Add another game", "")); look.textContent = "Looking for the games on this PC";
+  let f = { games: [], running: [] }, failed = false; try { const r = await fetch("/api/found-games"); if (!r.ok) throw 0; f = await r.json(); } catch { failed = true; }
+  if (coreForm.run !== run) return; // Settings was opened again meanwhile
+  for (const g of f.games) coreRow(g, false);
+  for (const e of f.running) if (![...$("#core-rows").querySelectorAll("select")].some(q => twins(q.game.exes, [e]))) add.append(new Option("Open now: " + e, e));
+  add.append(new Option("Choose its program", "?"));
+  look.textContent = failed ? "Couldn't look for games." : f.partly ? "A game is running, so some games may be missing. Close it and open Settings again." : "A game that isn't here? Start it, or choose its program.";
+}
+function addCoreGame(exe) {
+  if (!/^[^\\/:*?"<>|]{1,96}\.exe$/i.test(exe)) { $("#core-look").textContent = "Choose the game's .exe file."; return; }
+  const q = coreRow({ name: exe.slice(0, -4), exes: [exe] }, false); q.scrollIntoView({ block: "nearest" }); q.focus();
+}
+$("#core-add").onchange = e => { const v = e.target.value; e.target.value = ""; if (v === "?") $("#core-file").click(); else if (v) { addCoreGame(v); [...e.target.options].find(o => o.value === v)?.remove(); } };
+$("#core-file").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) addCoreGame(f.name); }; // only its name is used
 function previewWall() {
   const s = F.background.value; $("#solid-row").hidden = s === "off"; if (s !== "off") F.solid.value = solids[s];
   $("#pick").hidden = F.backgroundFrom.value !== "picture"; const w = state?.wallpaper;
@@ -556,9 +578,9 @@ $("#save").onclick = async () => {
   if (!box.hidden) { s.colors = { screen: $("[data-screen-pick]", box).value, normal: $("[data-normal]", box).value, games: {} }; for (const g of box.querySelectorAll("[data-game]")) s.colors.games[g.dataset.game] = g.value; }
   s.alwaysMuted = [...document.querySelectorAll("#muted input:checked")].map(i => ({ id: i.value }));
   s.solidBlur = solids.blur; s.solidClear = solids.clear;
-  const picks = [...document.querySelectorAll("#cores select")], b = $("#save");
-  if ($("#cores").dataset.state === "ok") s.cores = { state: "ok", games: Object.fromEntries(picks.map(q => [q.dataset.game, q.value])) };
-  b.disabled = true; $("#form-error").textContent = picks.some(q => q.value !== q.dataset.was) ? "Saving. Windows may ask for permission to change the cores." : "";
+  const picks = [...document.querySelectorAll("#core-rows select")], b = $("#save");
+  if ($("#cores").dataset.state === "ok") s.cores = { state: "ok", games: Object.fromEntries(picks.map(q => [q.game.name, q.value])), more: picks.filter(q => !q.listed && q.value).map(q => q.game) };
+  b.disabled = true; $("#form-error").textContent = picks.some(q => q.value !== q.was) ? "Saving. Windows may ask for permission to change the cores." : "";
   try { await post("/api/settings", s); $("#settings").close(); toast("Settings saved"); } catch (e) { $("#form-error").textContent = e.message; } finally { b.disabled = false; }
 };
 form.onsubmit = e => { if (e.submitter?.value !== "cancel") { e.preventDefault(); $("#save").click(); } };
