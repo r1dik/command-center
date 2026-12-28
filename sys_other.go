@@ -60,3 +60,12 @@ func runCores(string) error               { return errors.New("windows only") }
 
 func readSetup() setupFacts        { return setupFacts{gameMode: true} }
 func openWindowsPage(string) error { return errors.New("windows only") }
+
+func listRunning() []running                { return nil }
+func foreground() (target, bool)            { return target{}, false }
+func readSets(uint64) ([]uint32, asleep)    { return nil, asleep{} }
+func preferCores(movedItem, []uint32) error { return errors.New("windows only") }
+func forgetCores(movedItem, []uint32)       {}
+func startWatch() *exec.Cmd                 { return nil }
+func runWatch(string) error                 { return errors.New("windows only") }
+func dashboardPrograms() []uint32           { return nil }

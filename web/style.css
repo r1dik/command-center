@@ -191,3 +191,4 @@ li:hover:has(.acts) .s,li:has(.acts :focus-visible,.acts .sure) .s{visibility:hi
 #setup .mark,#setup .warn{margin-top:3px;align-self:flex-start;flex:none}#setup .warn{color:var(--s2);gap:0}#setup .warn svg{width:16px;height:16px}#setup .ignored>div{opacity:.6}
 #setup button{position:static;opacity:1}#setup+.hint{margin-top:14px}.do-acts{display:flex;gap:6px;flex:none}
 body.game-open:not(.arranging) #setup-note{display:none}
+#clear-apps{display:grid;grid-template-columns:1fr 1fr;gap:2px 16px;margin:0 0 14px 26px}#clear-apps .check{margin:3px 0;min-width:0;overflow-wrap:anywhere}#clear .hint{margin:4px 0 10px}#clear-note{margin:0 0 12px}#clear-note:empty{display:none}

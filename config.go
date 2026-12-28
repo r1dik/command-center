@@ -75,6 +75,8 @@ type Config struct {
 	Panels         []Panel           `json:"panels"`
 	Cores          map[string]string `json:"cores,omitempty"`         // game name to cache or fast, see cores.go
 	CoreGames      []Game            `json:"coreGames,omitempty"`     // games with chosen cores and no page of their own
+	ClearWay       bool              `json:"clearWay"`                // see clear.go
+	MoveApps       map[string]bool   `json:"moveApps,omitempty"`      // changes to the usual list, by program
 	IgnoredChecks  []string          `json:"ignoredChecks,omitempty"` // see setup.go
 }
 
@@ -102,7 +104,7 @@ func configPath() string { return filepath.Join(dataDir(), "config.json") }
 func defaultConfig() *Config {
 	return &Config{
 		Ver: configVer, Port: 8770, UIToken: newToken(), MCPToken: newToken(),
-		Accent: "#338ced", GameMode: "auto", Background: "blur", BackgroundFrom: "wallpaper", SolidBlur: 72, SolidClear: 55, OffVCache: true, SoftRender: true,
+		Accent: "#338ced", GameMode: "auto", Background: "blur", BackgroundFrom: "wallpaper", SolidBlur: 72, SolidClear: 55, OffVCache: true, SoftRender: true, ClearWay: true,
 		LHMURL:   "http://127.0.0.1:8085/data.json",
 		Services: []Service{},
 		Games:    []Game{},

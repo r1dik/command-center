@@ -516,6 +516,11 @@ function colorForm(s) {
     pick("Go back to", c.normal, [["", "Choose one"], ...names], q => q.dataset.normal = ""),
     pick("Screen", c.screen, [["", "Main screen" + (s.colorScreens?.find(x => x.main) ? ` (${s.colorScreens.find(x => x.main).name})` : "")], ...(s.colorScreens || []).filter(x => !x.main).map(x => [x.id, x.name])], q => q.dataset.screenPick = ""));
 }
+function clearForm(c) {
+  const on = $("#clear-on"), box = $("#clear-apps"); on.checked = !!c?.on; $("#clear-note").textContent = c?.note || ""; $("#clear").dataset.state = c ? "ok" : "";
+  box.replaceChildren(...(c?.apps || []).map(a => { const l = el("label", "check"), i = el("input"); i.type = "checkbox"; i.value = a.exe; i.checked = a.move; l.title = a.exe; l.append(i, " " + a.name); return l; }));
+  on.onchange = () => box.hidden = !on.checked; on.onchange();
+}
 // ---- setup check ----
 const SETUP = { ok: "Fine", warn: "Costs speed", tip: "Could be better", unknown: "Can't tell" };
 function setupNote(list) {
@@ -606,7 +611,7 @@ $("#open-settings").onclick = attempt(async () => {
   const quiet = s.alwaysMuted || [], sounds = [...quiet, ...(state?.mixer || []).filter(c => c.id && c.id !== "system" && !quiet.some(q => q.id === c.id))].sort((a, b) => a.name.localeCompare(b.name));
   $("#muted div").replaceChildren(...sounds.map(c => { const l = el("label", "check"), i = el("input"); i.type = "checkbox"; i.value = c.id; i.checked = quiet.some(q => q.id === c.id); l.append(i, " " + c.name); return l; }));
   if (!sounds.length) $("#muted div").append(el("p", "hint", "Programs show up here once they've made a sound."));
-  colorForm(s); coreForm(s); setupList(state?.setup); lookSetup();
+  colorForm(s); coreForm(s); clearForm(s.clear); setupList(state?.setup); lookSetup();
   if (!F.backgroundFrom.value) F.backgroundFrom.value = "wallpaper";
   for (const k of ["startup", "keepOffGPU", "keepOffVCache"]) F[k].checked = s[k];
   F.games.value = (s.games || []).map(x => `${x.name} | ${x.exes.join(", ")} | ${x.url}${x.options ? " | " + x.options : ""}`).join("\n"); F.agentToken.value = ""; F.agentToken.placeholder = s.hasToken ? "Saved. Leave empty to keep it" : "";
@@ -625,6 +630,7 @@ $("#save").onclick = async () => {
   s.solidBlur = solids.blur; s.solidClear = solids.clear;
   const picks = [...document.querySelectorAll("#core-rows select")], b = $("#save");
   if ($("#cores").dataset.state === "ok") s.cores = { state: "ok", games: Object.fromEntries(picks.map(q => [q.game.name, q.value])), more: picks.filter(q => !q.listed && q.value).map(q => q.game) };
+  if ($("#clear").dataset.state) s.clear = { on: $("#clear-on").checked, apps: [...document.querySelectorAll("#clear-apps input")].map(i => ({ exe: i.value, move: i.checked })) };
   b.disabled = true; $("#form-error").textContent = picks.some(q => q.value !== q.was) ? "Saving. Windows may ask for permission to change the cores." : "";
   try { await post("/api/settings", s); $("#settings").close(); toast("Settings saved"); } catch (e) { $("#form-error").textContent = e.message; } finally { b.disabled = false; }
 };

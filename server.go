@@ -279,13 +279,14 @@ type settings struct {
 	Services       []Service         `json:"services"`
 	Games          []Game            `json:"games"`
 	Cores          *coreSettings     `json:"cores,omitempty"`
+	Clear          *clearSettings    `json:"clear,omitempty"`
 }
 
 func (a *App) getSettings(w http.ResponseWriter, r *http.Request) {
 	c := a.config()
 	w.Header().Set("Content-Type", "application/json")
 	cores := a.coreSettings()
-	json.NewEncoder(w).Encode(settings{c.GameMode, c.OffVCache, c.SoftRender, startsWithWindows(), c.LHMURL, c.Sniffer, &c.Colors, colorProfiles(), colorScreens(), c.AgentURL, "", c.AgentToken != "", c.TrackerURL, "", len(c.TrackerKey) > 0, c.Background, c.BackgroundFrom, wallpaperChoices(), c.SolidBlur, c.SolidClear, mutedPrograms(c), c.Services, c.Games, &cores})
+	json.NewEncoder(w).Encode(settings{c.GameMode, c.OffVCache, c.SoftRender, startsWithWindows(), c.LHMURL, c.Sniffer, &c.Colors, colorProfiles(), colorScreens(), c.AgentURL, "", c.AgentToken != "", c.TrackerURL, "", len(c.TrackerKey) > 0, c.Background, c.BackgroundFrom, wallpaperChoices(), c.SolidBlur, c.SolidClear, mutedPrograms(c), c.Services, c.Games, &cores, a.clearSettings()})
 }
 
 func (a *App) postSettings(r *http.Request) (any, error) {
@@ -374,6 +375,9 @@ func (a *App) postSettings(r *http.Request) (any, error) {
 			c.TrackerKey = nil
 		}
 		c.TrackerURL = s.TrackerURL
+		if s.Clear != nil {
+			return setClear(c, s.Clear)
+		}
 		return nil
 	})
 	if err != nil {
@@ -382,6 +386,7 @@ func (a *App) postSettings(r *http.Request) (any, error) {
 	wake(a.upNextWake)
 	wake(a.wallWake)
 	wake(a.colorWake)
+	wake(a.clearWake)
 	if s.Startup != startsWithWindows() {
 		if err := setStartWithWindows(s.Startup); err != nil {
 			return nil, err

@@ -65,6 +65,13 @@
           <div id="core-more"><select id="core-add" aria-label="Add another game"></select><input type="file" id="core-file" accept=".exe" hidden><p class="hint" id="core-look" role="status"></p></div>
           <p class="hint" id="core-about"></p>
         </div>
+        <div id="clear">
+          <h3>Background programs</h3>
+          <label class="check"><input type="checkbox" id="clear-on"> Move these to the faster cores while a game runs</label>
+          <div id="clear-apps"></div>
+          <p class="hint">That leaves the extra cache cores to the game. They go back when it closes. Often AMD's driver puts the faster cores to sleep while you play. Then there's nowhere to move to, so everything stays where it is.</p>
+          <p id="clear-note" role="status"></p>
+        </div>
       </section>
       <section role="tabpanel" id="page-setup" aria-labelledby="tab-setup">
         <h3>Is this PC set up for speed?</h3>

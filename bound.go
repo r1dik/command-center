@@ -87,35 +87,81 @@ type program struct {
 	threads map[threadKey]uint64 // processor time used so far, in units of 100 ns
 }
 
-// parsePrograms reads the list NtQuerySystemInformation fills in on 64-bit Windows. base is the
+// eachProgram reads the list NtQuerySystemInformation fills in on 64-bit Windows. base is the
 // address b was filled in at, because names are given as addresses inside it.
-func parsePrograms(b []byte, base uint64, want func(pid uint32, name string) bool) []program {
-	const head, each = 256, 80
-	le, out := binary.LittleEndian, []program(nil)
-	for len(b) >= head {
-		next, n := uint64(le.Uint32(b)), int(le.Uint32(b[4:]))
-		name, size, at := "", uint64(le.Uint16(b[56:])), le.Uint64(b[64:])-base
-		if at <= uint64(len(b)) && size <= uint64(len(b))-at {
-			u := make([]uint16, size/2)
+func eachProgram(b []byte, base uint64, fn func(head []byte, name string, threads []byte)) {
+	const size, each = 256, 80
+	le := binary.LittleEndian
+	for len(b) >= size {
+		next, n := uint64(le.Uint32(b)), uint64(le.Uint32(b[4:]))
+		name, long, at := "", uint64(le.Uint16(b[56:])), le.Uint64(b[64:])-base
+		if at <= uint64(len(b)) && long <= uint64(len(b))-at {
+			u := make([]uint16, long/2)
 			for i := range u {
 				u[i] = le.Uint16(b[at+uint64(i)*2:])
 			}
 			name = string(utf16.Decode(u))
 		}
-		if pid := uint32(le.Uint64(b[80:])); want(pid, name) {
-			p := program{pid, name, map[threadKey]uint64{}}
-			for i := 0; i < n && head+(i+1)*each <= len(b); i++ {
-				t := b[head+i*each:]
-				p.threads[threadKey{le.Uint64(t[48:]), le.Uint64(t[16:])}] = le.Uint64(t) + le.Uint64(t[8:])
-			}
-			out = append(out, p)
-		}
+		fn(b[:size], name, b[size:size+min(n, uint64(len(b)-size)/each)*each])
 		if next == 0 || next > uint64(len(b)) {
 			break
 		}
 		b, base = b[next:], base+next
 	}
+}
+
+func parsePrograms(b []byte, base uint64, want func(pid uint32, name string) bool) (out []program) {
+	le := binary.LittleEndian
+	eachProgram(b, base, func(head []byte, name string, threads []byte) {
+		if pid := uint32(le.Uint64(head[80:])); want(pid, name) {
+			p := program{pid, name, map[threadKey]uint64{}}
+			for t := threads; len(t) >= 80; t = t[80:] {
+				p.threads[threadKey{le.Uint64(t[48:]), le.Uint64(t[16:])}] = le.Uint64(t) + le.Uint64(t[8:])
+			}
+			out = append(out, p)
+		}
+	})
 	return out
+}
+
+// running is a program as Task Manager lists it.
+type running struct {
+	pid, parent uint32
+	session     uint32 // 0 is Windows' own, for services
+	name        string
+	created     uint64
+	used        uint64 // processor time so far, in units of 100 ns
+	memory      uint64 // its own, in bytes
+}
+
+func parseRunning(b []byte, base uint64) (out []running) {
+	le := binary.LittleEndian
+	eachProgram(b, base, func(h []byte, name string, _ []byte) {
+		out = append(out, running{uint32(le.Uint64(h[80:])), uint32(le.Uint64(h[88:])), le.Uint32(h[100:]), name,
+			le.Uint64(h[32:]), le.Uint64(h[40:]) + le.Uint64(h[48:]), le.Uint64(h[8:])})
+	})
+	return out
+}
+
+// family is a program and everything it started. Windows uses ids again, so a parent has to be
+// older than its child.
+func family(ps []running, roots ...uint32) map[uint32]bool {
+	in, age := map[uint32]bool{}, map[uint32]uint64{}
+	for _, p := range ps {
+		age[p.pid] = p.created
+	}
+	for _, r := range roots {
+		in[r] = true
+	}
+	for more := true; more; {
+		more = false
+		for _, p := range ps {
+			if !in[p.pid] && p.pid != 0 && in[p.parent] && age[p.parent] <= p.created {
+				in[p.pid], more = true, true
+			}
+		}
+	}
+	return in
 }
 
 // busiest compares two readings of the same program: its hardest working thread, in percent of

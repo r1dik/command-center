@@ -11,24 +11,44 @@ var (
 	pForegroundWindow = user32.NewProc("GetForegroundWindow")
 )
 
-// programs lists running programs with the time each of their threads has used. It opens none of them.
-func (s *source) programs(want func(uint32, string) bool) []program {
-	if s.list == nil {
-		s.list = make([]byte, 1<<20)
+// systemList asks Windows for its list of running programs. b is reused, and returned larger if it
+// had to grow.
+func systemList(b []byte) (list, kept []byte) {
+	if b == nil {
+		b = make([]byte, 1<<20)
 	}
 	for range 4 {
 		var need uint32
-		base := uintptr(unsafe.Pointer(&s.list[0]))
-		r, _, _ := pSystemInfo.Call(5, base, uintptr(len(s.list)), uintptr(unsafe.Pointer(&need)))
+		r, _, _ := pSystemInfo.Call(5, uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)), uintptr(unsafe.Pointer(&need)))
 		if uint32(r) == 0 {
-			return parsePrograms(s.list[:min(int(need), len(s.list))], uint64(base), want)
+			return b[:min(int(need), len(b))], b
 		}
 		if uint32(r) != 0xc0000004 || need > 64<<20 { // anything other than "too small"
-			return nil
+			return nil, b
 		}
-		s.list = make([]byte, int(need)+256<<10)
+		b = make([]byte, int(need)+256<<10)
 	}
-	return nil
+	return nil, b
+}
+
+func addressOf(b []byte) uint64 {
+	if len(b) == 0 {
+		return 0
+	}
+	return uint64(uintptr(unsafe.Pointer(&b[0])))
+}
+
+// programs lists running programs with the time each of their threads has used. It opens none of them.
+func (s *source) programs(want func(uint32, string) bool) []program {
+	var list []byte
+	list, s.list = systemList(s.list)
+	return parsePrograms(list, addressOf(list), want)
+}
+
+// listRunning lists every running program, without opening any.
+func listRunning() []running {
+	list, _ := systemList(nil)
+	return parseRunning(list, addressOf(list))
 }
 
 // foreground is the program whose window is in front, unless it's this app or the desktop.

@@ -71,8 +71,9 @@ type State struct {
 	Update        *UpdateState       `json:"update,omitempty"`
 	Version       string             `json:"version"`
 	Helper        string             `json:"helperVersion,omitempty"`
-	Bound         *Bound             `json:"bound,omitempty"` // what holds the running game back
-	Setup         []SetupItem        `json:"setup,omitempty"` // settings that cost speed, see setup.go
+	Bound         *Bound             `json:"bound,omitempty"`   // what holds the running game back
+	Setup         []SetupItem        `json:"setup,omitempty"`   // settings that cost speed, see setup.go
+	Cleared       *Cleared           `json:"cleared,omitempty"` // background programs moved for a game, see clear.go
 	Gaming        bool               `json:"gaming"`
 	Interval      int                `json:"interval"`
 }
@@ -100,6 +101,7 @@ type App struct {
 	upNextWake chan struct{}
 	wallWake   chan struct{}
 	colorWake  chan struct{}
+	clearWake  chan struct{}
 	wallFile   wallpaperFile
 	art        artwork
 	artID      string
@@ -119,12 +121,13 @@ type App struct {
 	found   []FoundGame
 	foundAt time.Time
 
+	mover    mover
 	checking sync.Mutex // one setup check at a time
 }
 
 func newApp(cfg *Config, demo bool) *App {
 	return &App{cfg: cfg, demo: demo, history: map[string][]Point{}, subs: map[chan []byte]struct{}{},
-		quit: make(chan struct{}), mediaCmd: make(chan mediaOrder), mixerCmd: make(chan mixerOrder), mixerWake: make(chan struct{}, 1), upNextWake: make(chan struct{}, 1), wallWake: make(chan struct{}, 1), colorWake: make(chan struct{}, 1), state: State{Agent: "off", Metrics: map[string]float64{}, Services: []ServiceState{}, Containers: []Container{}, Games: []GameState{}, Servers: []GameServer{}, Mixer: []Channel{}, UpNext: []UpNext{}}}
+		quit: make(chan struct{}), mediaCmd: make(chan mediaOrder), mixerCmd: make(chan mixerOrder), mixerWake: make(chan struct{}, 1), upNextWake: make(chan struct{}, 1), wallWake: make(chan struct{}, 1), colorWake: make(chan struct{}, 1), clearWake: make(chan struct{}, 1), state: State{Agent: "off", Metrics: map[string]float64{}, Services: []ServiceState{}, Containers: []Container{}, Games: []GameState{}, Servers: []GameServer{}, Mixer: []Channel{}, UpNext: []UpNext{}}}
 }
 
 func (a *App) stop() { a.once.Do(func() { close(a.quit) }) }

@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	version     = "0.6.17"
+	version     = "0.6.18"
 	windowTitle = "Command Center"
 )
 
@@ -33,6 +33,11 @@ func main() {
 			os.Exit(1)
 		}
 		err = runCores(os.Args[2])
+	case "watch": // see clear.go
+		if len(os.Args) != 3 {
+			os.Exit(1)
+		}
+		err = runWatch(os.Args[2])
 	case "mcp":
 		err = runBridge(os.Stdin, os.Stdout)
 	case "helper":
@@ -100,6 +105,8 @@ func runDashboard(mode string) error {
 		go app.upNextLoop()
 		go app.wallpaperLoop()
 		go colorLoop(app)
+		go app.clearLoop()
+		defer app.mover.putBack(true)
 	}
 	if window {
 		closeWindows() // left behind by a copy that has ended
@@ -118,6 +125,7 @@ func runDashboard(mode string) error {
 	if window {
 		closeWindows()
 	}
+	app.mover.putBack(true)
 	if app.respawn.Load() {
 		exe, err := os.Executable()
 		if err != nil {
