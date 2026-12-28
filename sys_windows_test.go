@@ -267,9 +267,15 @@ func TestWindowsClose(t *testing.T) {
 		t.Error("titles")
 	}
 	t.Setenv("COMMAND_CENTER_DIR", t.TempDir())
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/icon.png" {
+			b, _ := webFS.ReadFile("web/icon.png")
+			w.Header().Set("Content-Type", "image/png")
+			w.Write(b)
+			return
+		}
 		w.Header().Set("Content-Type", "text/html")
-		w.Write([]byte("<title>" + windowTitle + "</title>hello"))
+		w.Write([]byte("<title>" + windowTitle + `</title><link rel="icon" type="image/png" href="/icon.png">hello`))
 	}))
 	defer s.Close()
 	ends := make(chan error, 2)
@@ -282,7 +288,31 @@ func TestWindowsClose(t *testing.T) {
 			time.Sleep(250 * time.Millisecond)
 		}
 	}
-	time.Sleep(3 * time.Second)
+	time.Sleep(12 * time.Second) // long enough for Edge to have written its own settings
+	self, _ := os.Executable()
+	runtime.LockOSThread()
+	pRoInit.Call(1)
+	for _, h := range dashboardWindows() {
+		s := windowStore(h)
+		if s == nil {
+			t.Fatal("no settings on the window")
+		}
+		got := []string{windowSetting(s, windowAppID), windowSetting(s, relaunchCommand), windowSetting(s, relaunchName), windowSetting(s, relaunchIcon)}
+		s.release()
+		t.Log(got)
+		if got[0] != appID || got[1] != `"`+self+`"` || got[2] != windowTitle || got[3] != self+",0" {
+			t.Error("the window isn't named")
+		}
+		for kind := range uintptr(2) { // small and large, as the taskbar asks for them
+			i, _, _ := user32.NewProc("SendMessageW").Call(h, 0x7f, kind, 0)
+			blue, orange, green := iconColors(i)
+			t.Log("icon", kind, i != 0, blue, orange, green)
+			if blue == 0 || orange == 0 || green == 0 {
+				t.Error("the window has another icon")
+			}
+		}
+	}
+	runtime.UnlockOSThread()
 	select {
 	case err := <-ends:
 		t.Fatal("gave up on an open window: ", err)
@@ -432,4 +462,38 @@ func TestColorProfile(t *testing.T) {
 			t.Error("curves")
 		}
 	}
+}
+
+// iconColors draws an icon and counts the pixels in each of its three colors.
+func iconColors(icon uintptr) (blue, orange, green int) {
+	const n = 32
+	dc, _, _ := pCreateDC.Call(0)
+	defer pDeleteDC.Call(dc)
+	head := struct {
+		size         uint32
+		w, h         int32
+		planes, bits uint16
+		rest         [7]uint32
+	}{size: 40, w: n, h: -n, planes: 1, bits: 32}
+	var bits *byte
+	bmp, _, _ := pCreateDIB.Call(dc, uintptr(unsafe.Pointer(&head)), 0, uintptr(unsafe.Pointer(&bits)), 0, 0)
+	defer pDeleteObject.Call(bmp)
+	old, _, _ := pSelectObject.Call(dc, bmp)
+	defer pSelectObject.Call(dc, old)
+	user32.NewProc("DrawIconEx").Call(dc, 0, 0, icon, n, n, 0, 0, 3)
+	src := unsafe.Slice(bits, n*n*4)
+	near := func(i int, r, g, b int) bool {
+		d := func(x byte, y int) int { return max(int(x)-y, y-int(x)) }
+		return d(src[i+2], r)+d(src[i+1], g)+d(src[i], b) < 40
+	}
+	for i := 0; i < len(src); i += 4 {
+		if near(i, 0x33, 0x8c, 0xed) {
+			blue++
+		} else if near(i, 0xe7, 0x66, 0x24) {
+			orange++
+		} else if near(i, 0, 0xa8, 0x88) {
+			green++
+		}
+	}
+	return
 }

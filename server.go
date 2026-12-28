@@ -58,6 +58,7 @@ func (a *App) handler(port int) http.Handler {
 	}
 	file("/{$}", "index.html", "text/html; charset=utf-8")
 	file("/app.js", "app.js", "text/javascript; charset=utf-8")
+	file("/icon.png", "icon.png", "image/png")
 	file("/style.css", "style.css", "text/css; charset=utf-8")
 	ui.HandleFunc("GET /panel/{id}", a.servePanel)
 	ui.HandleFunc("GET /api/events", a.serveEvents)

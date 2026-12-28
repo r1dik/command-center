@@ -314,12 +314,10 @@ func monitors() []rect {
 func moveToUltrawide() {
 	pDpiContext.Call(^uintptr(3)) // per-monitor v2, so sizes are real pixels
 	r, ok := pickMonitor(monitors())
-	if !ok {
-		return
-	}
-	for i := 0; i < 60; i++ {
+	for i := 0; ok && i < 60; i++ {
 		time.Sleep(250 * time.Millisecond)
 		if w := dashboardWindows(); len(w) > 0 {
+			nameWindow(w[0])
 			pShowWindow.Call(w[0], 9) // restore
 			pSetWindowPos.Call(w[0], 0, uintptr(r.L), uintptr(r.T), uintptr(r.R-r.L), uintptr(r.B-r.T), 0x14)
 			pShowWindow.Call(w[0], 3) // maximize on that screen
@@ -418,7 +416,12 @@ func waitForWindow(cmd *exec.Cmd) error {
 			}
 			ended = nil // handed over
 		case <-time.After(2 * time.Second):
-			if len(dashboardWindows()) > 0 {
+			if w := dashboardWindows(); len(w) > 0 {
+				if time.Since(start) < time.Minute { // Edge writes its own over it while the page loads
+					for _, h := range w {
+						nameWindow(h)
+					}
+				}
 				seen, missing = true, 0
 			} else if missing++; seen && missing >= 5 {
 				return nil
