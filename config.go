@@ -73,8 +73,9 @@ type Config struct {
 	Games          []Game            `json:"games"`
 	Apps           map[string]string `json:"apps,omitempty"` // the program behind each page on this PC, see launch.go
 	Panels         []Panel           `json:"panels"`
-	Cores          map[string]string `json:"cores,omitempty"`     // game name to cache or fast, see cores.go
-	CoreGames      []Game            `json:"coreGames,omitempty"` // games with chosen cores and no page of their own
+	Cores          map[string]string `json:"cores,omitempty"`         // game name to cache or fast, see cores.go
+	CoreGames      []Game            `json:"coreGames,omitempty"`     // games with chosen cores and no page of their own
+	IgnoredChecks  []string          `json:"ignoredChecks,omitempty"` // see setup.go
 }
 
 func newToken() string {

@@ -185,3 +185,9 @@ li:hover:has(.acts) .s,li:has(.acts :focus-visible,.acts .sure) .s{visibility:hi
 .meter{position:relative}.sniff{padding:1px 9px;font-size:14px;line-height:1.35;opacity:0;margin-left:auto}.meter p .sniff+span{margin-left:0}.meter:hover .sniff,.sniff:focus-visible,.sniff:disabled,.high .sniff,.full .sniff{opacity:1}
 @container (max-width:430px){.meter .warn{font-size:0;gap:0}}
 @container (max-width:350px){.meter .warn{font-size:14px;gap:5px}.sniff,.high .sniff,.full .sniff{position:absolute;right:0;top:-2px;opacity:0}.meter:hover .sniff,.sniff:focus-visible,.sniff:disabled{opacity:1}.meter:hover .sniff+span{visibility:hidden}}
+/* setup check */
+#setup-note{border-color:transparent;padding:4px 8px;color:var(--s2);white-space:nowrap;flex:none}#setup-note:hover{border-color:var(--s2)}#setup-note .warn{font-size:inherit}
+#setup li{align-items:flex-start;gap:12px;padding:12px 0}#setup li>div{flex:1;min-width:0}#setup b{font-weight:400;display:block}#setup div span{display:block;color:var(--dim);font-size:14px;line-height:1.35}
+#setup .mark,#setup .warn{margin-top:3px;align-self:flex-start;flex:none}#setup .warn{color:var(--s2);gap:0}#setup .warn svg{width:16px;height:16px}#setup .ignored>div{opacity:.6}
+#setup button{position:static;opacity:1}#setup+.hint{margin-top:14px}.do-acts{display:flex;gap:6px;flex:none}
+body.game-open:not(.arranging) #setup-note{display:none}

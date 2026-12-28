@@ -57,3 +57,6 @@ func changeCores(map[string]uint32) error { return errors.New("windows only") }
 func gameLists() ([]installed, []string)  { return nil, nil }
 func windowPrograms() []string            { return nil }
 func runCores(string) error               { return errors.New("windows only") }
+
+func readSetup() setupFacts        { return setupFacts{gameMode: true} }
+func openWindowsPage(string) error { return errors.New("windows only") }

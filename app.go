@@ -72,6 +72,7 @@ type State struct {
 	Version       string             `json:"version"`
 	Helper        string             `json:"helperVersion,omitempty"`
 	Bound         *Bound             `json:"bound,omitempty"` // what holds the running game back
+	Setup         []SetupItem        `json:"setup,omitempty"` // settings that cost speed, see setup.go
 	Gaming        bool               `json:"gaming"`
 	Interval      int                `json:"interval"`
 }
@@ -117,6 +118,8 @@ type App struct {
 	finding sync.Mutex // for the two below
 	found   []FoundGame
 	foundAt time.Time
+
+	checking sync.Mutex // one setup check at a time
 }
 
 func newApp(cfg *Config, demo bool) *App {

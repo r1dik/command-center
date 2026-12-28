@@ -12,6 +12,7 @@
   <time id="clock"></time>
   <span id="date"></span>
   <span id="mode" role="status"></span>
+  <button id="setup-note" hidden></button>
   <div id="game" hidden></div>
   <div id="bound" hidden><b></b><span></span></div>
   <div id="media" hidden>
@@ -41,6 +42,7 @@
       <h2>Settings</h2>
       <button type="button" role="tab" id="tab-games" aria-controls="page-games">Games</button>
       <button type="button" role="tab" id="tab-cores" aria-controls="page-cores" hidden>Processor cores</button>
+      <button type="button" role="tab" id="tab-setup" aria-controls="page-setup">Setup check</button>
       <button type="button" role="tab" id="tab-background" aria-controls="page-background">Background</button>
       <button type="button" role="tab" id="tab-sound" aria-controls="page-sound">Sound</button>
       <button type="button" role="tab" id="tab-server" aria-controls="page-server">Server</button>
@@ -63,6 +65,11 @@
           <div id="core-more"><select id="core-add" aria-label="Add another game"></select><input type="file" id="core-file" accept=".exe" hidden><p class="hint" id="core-look" role="status"></p></div>
           <p class="hint" id="core-about"></p>
         </div>
+      </section>
+      <section role="tabpanel" id="page-setup" aria-labelledby="tab-setup">
+        <h3>Is this PC set up for speed?</h3>
+        <ul id="setup"></ul>
+        <p class="hint">It only looks, and changes nothing. It looks again by itself, but never while you play.</p>
       </section>
       <section role="tabpanel" id="page-background" aria-labelledby="tab-background">
         <label class="row">Background

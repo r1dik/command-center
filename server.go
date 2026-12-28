@@ -93,6 +93,23 @@ func (a *App) handler(port int) http.Handler {
 		})
 	}
 	post("/api/settings", a.postSettings)
+	ui.HandleFunc("GET /api/setup", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(a.refreshSetup())
+	})
+	post("/api/setup/{do}", func(r *http.Request) (any, error) {
+		var in struct{ ID string }
+		if json.NewDecoder(r.Body).Decode(&in) != nil {
+			return nil, errors.New("couldn't read that")
+		}
+		switch r.PathValue("do") {
+		case "open":
+			return nil, a.openSetup(in.ID)
+		case "ignore", "watch":
+			return a.ignoreCheck(in.ID, r.PathValue("do") == "ignore")
+		}
+		return nil, errors.New("unknown request")
+	})
 	post("/api/layout", a.postLayout)
 	post("/api/undo", func(*http.Request) (any, error) { return nil, a.undoPanels() })
 	post("/api/remove/{id}", func(r *http.Request) (any, error) { return nil, a.removePanel(r.PathValue("id")) })

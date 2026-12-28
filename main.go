@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	version     = "0.6.16"
+	version     = "0.6.17"
 	windowTitle = "Command Center"
 )
 
@@ -92,6 +92,7 @@ func runDashboard(mode string) error {
 	go app.run()
 	winErr := make(chan error, 1)
 	window := mode == "" || mode == "updated"
+	go app.setupLoop()
 	if mode != "demo" {
 		go app.updateLoop()
 		go mediaLoop(app)

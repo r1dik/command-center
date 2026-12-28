@@ -516,6 +516,29 @@ function colorForm(s) {
     pick("Go back to", c.normal, [["", "Choose one"], ...names], q => q.dataset.normal = ""),
     pick("Screen", c.screen, [["", "Main screen" + (s.colorScreens?.find(x => x.main) ? ` (${s.colorScreens.find(x => x.main).name})` : "")], ...(s.colorScreens || []).filter(x => !x.main).map(x => [x.id, x.name])], q => q.dataset.screenPick = ""));
 }
+// ---- setup check ----
+const SETUP = { ok: "Fine", warn: "Costs speed", tip: "Could be better", unknown: "Can't tell" };
+function setupNote(list) {
+  const n = $("#setup-note"), bad = (list || []).filter(x => x.state === "warn" && !x.ignored); n.hidden = !bad.length; if (!bad.length) return;
+  const t = `${bad.length} ${bad.length === 1 ? "setting costs" : "settings cost"} speed`, tip = bad.map(x => x.title + ": " + x.detail).join("\n");
+  if (n.dataset.t !== t) { n.dataset.t = t; n.replaceChildren(warnMark(t)); } n.title = tip;
+}
+function setupList(list) {
+  if (state) state.setup = list; setupNote(list);
+  const rank = x => x.ignored ? 4 : { warn: 0, tip: 1, unknown: 2, ok: 3 }[x.state], key = JSON.stringify(list), box = $("#setup"); if (box.dataset.key === key) return; box.dataset.key = key;
+  box.replaceChildren(...[...list || []].sort((a, b) => rank(a) - rank(b)).map(x => {
+    const li = el("li"), text = el("div"), acts = el("span", "do-acts"), bad = x.state === "warn" || x.state === "tip"; li.className = x.ignored ? "ignored" : "";
+    const m = x.state === "ok" ? mark(true) : x.state === "warn" && !x.ignored ? warnMark("") : mark("off"); m.setAttribute("aria-label", x.ignored ? "Ignored" : SETUP[x.state]); m.setAttribute("role", "img"); m.removeAttribute("title");
+    text.append(el("b", "", x.title), el("span", "", x.detail));
+    const act = (label, what) => { const b = el("button", "", label); b.type = "button"; b.setAttribute("aria-label", `${label}: ${x.title}`); b.onclick = attempt(async () => { const r = await post("/api/setup/" + what, { id: x.id }); if (Array.isArray(r)) setupList(r); }); acts.append(b); };
+    if (bad && x.canOpen && !x.ignored) act("Open", "open"); if (bad) act(x.ignored ? "Watch again" : "Ignore", x.ignored ? "watch" : "ignore");
+    li.append(m, text, acts); return li;
+  }));
+  if (!list?.length) box.append(el("li", "", state?.bound || state?.gaming ? "It looks once your game is closed." : "Looking"));
+}
+async function lookSetup() { try { const r = await fetch("/api/setup"); if (r.ok) setupList(await r.json()); } catch { } }
+$("#setup-note").onclick = () => { openTab($("#tab-setup")); $("#open-settings").click(); };
+addEventListener("focus", () => { if ($("#settings").open && !$("#page-setup").hidden) lookSetup(); }); // back from Windows' own page
 const HALVES = [["", "Let Windows decide"], ["cache", "Extra cache cores"], ["fast", "Faster cores"]];
 // The games that have a choice or a page are shown, and whatever else is found on this PC is behind a button.
 const twins = (a, b) => a.some(x => b.some(y => x.toLowerCase() === y.toLowerCase()));
@@ -583,7 +606,7 @@ $("#open-settings").onclick = attempt(async () => {
   const quiet = s.alwaysMuted || [], sounds = [...quiet, ...(state?.mixer || []).filter(c => c.id && c.id !== "system" && !quiet.some(q => q.id === c.id))].sort((a, b) => a.name.localeCompare(b.name));
   $("#muted div").replaceChildren(...sounds.map(c => { const l = el("label", "check"), i = el("input"); i.type = "checkbox"; i.value = c.id; i.checked = quiet.some(q => q.id === c.id); l.append(i, " " + c.name); return l; }));
   if (!sounds.length) $("#muted div").append(el("p", "hint", "Programs show up here once they've made a sound."));
-  colorForm(s); coreForm(s);
+  colorForm(s); coreForm(s); setupList(state?.setup); lookSetup();
   if (!F.backgroundFrom.value) F.backgroundFrom.value = "wallpaper";
   for (const k of ["startup", "keepOffGPU", "keepOffVCache"]) F[k].checked = s[k];
   F.games.value = (s.games || []).map(x => `${x.name} | ${x.exes.join(", ")} | ${x.url}${x.options ? " | " + x.options : ""}`).join("\n"); F.agentToken.value = ""; F.agentToken.placeholder = s.hasToken ? "Saved. Leave empty to keep it" : "";
@@ -625,7 +648,7 @@ es.addEventListener("state", e => {
   const st = JSON.parse(e.data), first = !state, fresh = !state || st.time > state.time; state = st;
   if (fresh) for (const k in st.metrics) { const h = hist[k] ??= []; if (!h.length || h[h.length - 1].t < st.time) h.push({ t: st.time, v: st.metrics[k] }); if (h.length > 300) h.shift(); }
   if (first) backdrop();
-  bound(st.bound);
+  bound(st.bound); setupNote(st.setup);
   if (fresh) { media(st.media); offerUpdate(st.update); }
   set($("#mode"), st.gaming ? "Game mode: updating every " + st.interval + " s" : "");
   if (!document.hidden && !dragging) for (const l of live.values()) l.update(st);

@@ -643,3 +643,45 @@ func TestGameLists(t *testing.T) {
 		t.Error("missing")
 	}
 }
+
+// TestSetup reads this PC's own settings.
+func TestSetup(t *testing.T) {
+	start := time.Now()
+	f := readSetup()
+	t.Logf("%+v, in %v", f, time.Since(start))
+	if f.plan.kind == "" || f.plan.name == "" {
+		t.Error("no power plan")
+	}
+	if len(firmwareTable()) == 0 {
+		t.Error("no table from the BIOS")
+	}
+	for _, s := range f.screens {
+		if s.w == 0 || s.best < s.now {
+			t.Error("screen", s)
+		}
+	}
+	if f.gameBar == "" || hasPackage("Nobody.Makes.This_8wekyb3d8bbwe") != "no" {
+		t.Error("can't tell whether Game Bar is there")
+	}
+	for _, x := range checkSetup(f) {
+		t.Logf("%+v", x)
+	}
+	path := `Software\Microsoft\GameBar`
+	was := []byte(nil)
+	if h, err := openKey(syscall.Handle(syscall.HKEY_CURRENT_USER), path); err == nil {
+		_, was = keyValue(h, "AutoGameModeEnabled")
+		syscall.RegCloseKey(h)
+	}
+	if was != nil || os.Getenv("GITHUB_ACTIONS") == "" { // only on a machine nobody uses
+		return
+	}
+	for _, on := range []string{"0", "1"} {
+		if err := reg("add", `HKCU\`+path, "/v", "AutoGameModeEnabled", "/t", "REG_DWORD", "/d", on, "/f"); err != nil {
+			t.Fatal(err)
+		}
+		if readSetup().gameMode != (on == "1") {
+			t.Error("Game Mode", on)
+		}
+	}
+	reg("delete", `HKCU\`+path, "/v", "AutoGameModeEnabled", "/f")
+}
