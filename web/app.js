@@ -489,11 +489,25 @@ $("#check").onclick = async () => {
 // ---- settings ----
 const form = $("#form"), F = form.elements;
 const solids = {};
+// One page at a time. It opens on the page that was used last.
+const tabs = [...document.querySelectorAll("#tabs [role=tab]")];
+function openTab(t) {
+  if (t.hidden) t = tabs[0];
+  for (const x of tabs) { x.setAttribute("aria-selected", x === t); x.tabIndex = x === t ? 0 : -1; $("#" + x.getAttribute("aria-controls")).hidden = x !== t; }
+  $("#pages").scrollTop = 0; return t;
+}
+for (const t of tabs) t.onclick = () => openTab(t);
+$("#tabs").onkeydown = e => {
+  const shown = tabs.filter(t => !t.hidden), i = shown.indexOf(e.target), n = shown.length;
+  const to = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1 + n, ArrowLeft: i - 1 + n, Home: 0, End: n - 1 }[e.key];
+  if (i < 0 || to == null) return; e.preventDefault(); openTab(shown[to % n]).focus();
+};
+openTab(tabs[0]);
 // One list for each game that has a program to watch, then what to go back to and on which screen.
 function colorForm(s) {
   const box = $("#colors"), games = (s.games || []).filter(g => g.exes.length), ps = s.colorProfiles || [], c = s.colors || {}; box.hidden = !games.length || !ps.length; if (box.hidden) return;
   const pick = (label, value, options, mark) => {
-    const l = el("label", "", label + " "), q = el("select"); mark(q);
+    const l = el("label", "row", label + " "), q = el("select"); mark(q);
     if (value && !options.some(o => o[0] === value)) options = [...options, [value, value + " (missing)"]];
     for (const [v, t] of options) { const o = el("option", "", t); o.value = v; q.append(o); } q.value = value || options[0][0]; l.append(q); return l;
   };
@@ -503,19 +517,26 @@ function colorForm(s) {
     pick("Screen", c.screen, [["", "Main screen" + (s.colorScreens?.find(x => x.main) ? ` (${s.colorScreens.find(x => x.main).name})` : "")], ...(s.colorScreens || []).filter(x => !x.main).map(x => [x.id, x.name])], q => q.dataset.screenPick = ""));
 }
 const HALVES = [["", "Let Windows decide"], ["cache", "Extra cache cores"], ["fast", "Faster cores"]];
-// The games that have a choice or a page come first, then whatever else is found on this PC.
+// The games that have a choice or a page are shown, and whatever else is found on this PC is behind a button.
 const twins = (a, b) => a.some(x => b.some(y => x.toLowerCase() === y.toLowerCase()));
 function coreRow(g, listed, choice, note) {
-  const box = $("#core-rows"), l = el("label"), n = el("span", "", g.name), q = el("select"), names = [...box.querySelectorAll("select")];
+  const box = $("#core-rows"), row = el("div"), l = el("label"), n = el("span", "", g.name), q = el("select"), names = [...box.querySelectorAll("select")];
   if (names.some(x => twins(x.game.exes, g.exes))) return names.find(x => twins(x.game.exes, g.exes));
   if (names.some(x => x.game.name === g.name)) g = { ...g, name: `${g.name} (${g.exes[0]})` };
   n.textContent = g.name; if (!listed) n.append(el("small", "", g.exes.join(", "))); l.title = g.exes.join(", ");
   for (const [v, t] of HALVES) { const o = el("option", "", t); o.value = v; q.append(o); }
-  q.game = g; q.listed = listed; q.value = q.was = choice || ""; l.append(n, q); box.append(l); if (note) box.append(el("p", "hint", note)); return q;
+  q.game = g; q.listed = listed; q.value = q.was = choice || ""; l.append(n, q); row.append(l); if (note) row.append(el("p", "hint", note)); $(listed || choice ? "#core-set" : "#core-rest").append(row); return q;
 }
+const showCore = q => $("#core-set").append(q.closest("#core-rows>div>div"));
+function coreRest(open) {
+  const all = $("#core-all"), rest = $("#core-rest"); if (!open) for (const q of rest.querySelectorAll("select")) if (q.value) showCore(q); // a new choice stays in sight
+  const n = rest.children.length; all.hidden = !n; rest.hidden = !open; all.setAttribute("aria-expanded", open);
+  all.textContent = open ? "Show fewer games" : `Show ${n} ${$("#core-set").children.length ? "more " : ""}${n === 1 ? "game" : "games"} on Let Windows decide`;
+}
+$("#core-all").onclick = () => coreRest($("#core-rest").hidden);
 async function coreForm(s) {
-  const box = $("#cores"), c = s.cores || {}, add = $("#core-add"), look = $("#core-look"); box.dataset.state = c.state || ""; box.hidden = !c.state;
-  $("#core-rows").replaceChildren(); $("#core-more").hidden = c.state !== "ok"; look.textContent = "";
+  const c = s.cores || {}, add = $("#core-add"), look = $("#core-look"); $("#cores").dataset.state = c.state || ""; $("#tab-cores").hidden = !c.state;
+  $("#core-set").replaceChildren(); $("#core-rest").replaceChildren(); coreRest(false); $("#core-more").hidden = c.state !== "ok"; look.textContent = "";
   $("#core-about").textContent = c.state === "ok" ? "Which is best depends on the game, so compare. Close the game first. Windows asks for permission when you save, and it can take a few minutes to count. It's a setting in AMD's own driver. The game itself is never touched, with or without anti-cheat."
     : "AMD's 3D V-Cache driver isn't installed, so this can't be set. It comes with AMD's chipset driver.";
   if (c.state !== "ok") return;
@@ -525,13 +546,14 @@ async function coreForm(s) {
   let f = { games: [], running: [] }, failed = false; try { const r = await fetch("/api/found-games"); if (!r.ok) throw 0; f = await r.json(); } catch { failed = true; }
   if (coreForm.run !== run) return; // Settings was opened again meanwhile
   for (const g of f.games) coreRow(g, false);
+  coreRest(!$("#core-rest").hidden);
   for (const e of f.running) if (![...$("#core-rows").querySelectorAll("select")].some(q => twins(q.game.exes, [e]))) add.append(new Option("Open now: " + e, e));
   add.append(new Option("Choose its program", "?"));
   look.textContent = failed ? "Couldn't look for games." : f.partly ? "A game is running, so some games may be missing. Close it and open Settings again." : "A game that isn't here? Add it above, by its program or while it's open.";
 }
 function addCoreGame(exe) {
   if (!/^[^\\/:*?"<>|]{1,96}\.exe$/i.test(exe)) { $("#core-look").textContent = "Choose the game's .exe file."; return; }
-  const q = coreRow({ name: exe.slice(0, -4), exes: [exe] }, false); q.scrollIntoView({ block: "nearest" }); q.focus();
+  const q = coreRow({ name: exe.slice(0, -4), exes: [exe] }, false); if ($("#core-rest").contains(q)) showCore(q); coreRest(!$("#core-rest").hidden); q.scrollIntoView({ block: "nearest" }); q.focus();
 }
 $("#core-add").onchange = e => { const v = e.target.value; e.target.value = ""; if (v === "?") $("#core-file").click(); else if (v) { addCoreGame(v); [...e.target.options].find(o => o.value === v)?.remove(); } };
 $("#core-file").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) addCoreGame(f.name); }; // only its name is used
@@ -567,7 +589,7 @@ $("#open-settings").onclick = attempt(async () => {
   F.games.value = (s.games || []).map(x => `${x.name} | ${x.exes.join(", ")} | ${x.url}${x.options ? " | " + x.options : ""}`).join("\n"); F.agentToken.value = ""; F.agentToken.placeholder = s.hasToken ? "Saved. Leave empty to keep it" : "";
   F.trackerKey.value = ""; F.trackerKey.placeholder = s.hasTrackerKey ? "Saved. Leave empty to keep it" : "";
   F.services.value = (s.services || []).map(x => `${x.name} | ${x.url}`).join("\n"); $("#form-error").textContent = ""; solids.blur = s.solidBlur; solids.clear = s.solidClear; previewWall();
-  $("#checked").textContent = state ? `You have version ${state.version}${state.helperVersion ? `, and the server helper has ${state.helperVersion}` : ""}.` : ""; $("#settings").showModal();
+  $("#checked").textContent = state ? `You have version ${state.version}${state.helperVersion ? `, and the server helper has ${state.helperVersion}` : ""}.` : ""; const t = openTab(tabs.find(t => t.tabIndex === 0)); $("#settings").showModal(); t.focus();
 });
 $("#save").onclick = async () => {
   const s = { services: F.services.value.split("\n").filter(l => l.trim()).map(l => { const i = l.indexOf("|"); return { name: l.slice(0, i < 0 ? l.length : i).trim(), url: i < 0 ? "" : l.slice(i + 1).trim() }; }) };

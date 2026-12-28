@@ -37,53 +37,76 @@
 <div id="tip" hidden></div>
 <dialog id="settings">
   <form method="dialog" id="form">
-    <h2>Settings</h2>
-    <div class="cols">
-      <section>
-        <label>Game mode
+    <div id="tabs" role="tablist" aria-label="Settings" aria-orientation="vertical">
+      <h2>Settings</h2>
+      <button type="button" role="tab" id="tab-games" aria-controls="page-games">Games</button>
+      <button type="button" role="tab" id="tab-cores" aria-controls="page-cores" hidden>Processor cores</button>
+      <button type="button" role="tab" id="tab-background" aria-controls="page-background">Background</button>
+      <button type="button" role="tab" id="tab-sound" aria-controls="page-sound">Sound</button>
+      <button type="button" role="tab" id="tab-server" aria-controls="page-server">Server</button>
+      <button type="button" role="tab" id="tab-app" aria-controls="page-app">This app</button>
+    </div>
+    <div id="pages">
+      <section role="tabpanel" id="page-games" aria-labelledby="tab-games">
+        <label class="row">Game mode
           <select name="gameMode"><option value="auto">Automatic, when something is full screen</option><option value="on">Always on</option><option value="off">Off</option></select>
         </label>
-        <label>Background
+        <div id="colors"><h3>Color profile while playing</h3><div></div></div>
+        <h3 id="games-title">Games with a page</h3>
+        <textarea name="games" rows="5" spellcheck="false" aria-labelledby="games-title"></textarea>
+        <p class="hint">One per line: Name | Program.exe | page to open. Leave the program empty to open it by hand only. If the page is an app on this PC, the Open button starts it once it's been seen running; add its start options after another |, like --no-open</p>
+      </section>
+      <section role="tabpanel" id="page-cores" aria-labelledby="tab-cores">
+        <div id="cores">
+          <h3>Processor cores for each game</h3>
+          <div id="core-rows"><div id="core-set"></div><button type="button" id="core-all" aria-controls="core-rest" hidden></button><div id="core-rest" hidden></div></div>
+          <div id="core-more"><select id="core-add" aria-label="Add another game"></select><input type="file" id="core-file" accept=".exe" hidden><p class="hint" id="core-look" role="status"></p></div>
+          <p class="hint" id="core-about"></p>
+        </div>
+      </section>
+      <section role="tabpanel" id="page-background" aria-labelledby="tab-background">
+        <label class="row">Background
           <select name="background"><option value="blur">Wallpaper, blurred</option><option value="clear">Wallpaper, clear</option><option value="off">Off</option></select>
         </label>
-        <label id="solid-row">How solid the panels are <input type="range" name="solid" min="20" max="100"></label>
-        <label>Picture
+        <label class="row" id="solid-row">How solid the panels are <input type="range" name="solid" min="20" max="100"></label>
+        <label class="row">Picture
           <select name="backgroundFrom"><option value="wallpaper">Follow Wallpaper Engine (this screen)</option><option value="picture">My own picture</option></select>
         </label>
         <p class="hint" id="wall-note"></p>
         <p><input type="file" id="own" accept="image/*" hidden><button type="button" id="pick">Choose a picture</button></p>
-        <fieldset id="colors"><legend>Color profile while playing</legend><div></div></fieldset>
-        <fieldset id="cores" hidden><legend>Processor cores for each game</legend><div id="core-rows"></div>
-          <div id="core-more"><select id="core-add" aria-label="Add another game"></select><input type="file" id="core-file" accept=".exe" hidden><p class="hint" id="core-look" role="status"></p></div>
-          <p class="hint" id="core-about"></p></fieldset>
-        <fieldset id="muted"><legend>Always muted, and off the mixer</legend><div></div></fieldset>
+      </section>
+      <section role="tabpanel" id="page-sound" aria-labelledby="tab-sound">
+        <div id="muted"><h3>Always muted, and off the mixer</h3><div></div></div>
+      </section>
+      <section role="tabpanel" id="page-server" aria-labelledby="tab-server">
+        <h3>Server helper</h3>
+        <label class="row">Address <input name="agentUrl" placeholder="http://my-server:8771" spellcheck="false" aria-label="Server helper address"></label>
+        <label class="row">Key <input name="agentToken" type="password" autocomplete="off" aria-label="Server helper key"></label>
+        <h3>Media tracker</h3>
+        <label class="row">Address <input name="trackerUrl" placeholder="http://my-server:8080" spellcheck="false" aria-label="Media tracker address"></label>
+        <label class="row">Key <input name="trackerKey" type="password" autocomplete="off" aria-label="Media tracker key"></label>
+        <h3 id="services-title">Services to watch</h3>
+        <textarea name="services" rows="6" spellcheck="false" aria-labelledby="services-title"></textarea>
+        <p class="hint">One per line: Name | http://address:port</p>
+      </section>
+      <section role="tabpanel" id="page-app" aria-labelledby="tab-app">
+        <h3>Starting up</h3>
         <label class="check"><input type="checkbox" name="startup"> Start with Windows</label>
         <label class="check"><input type="checkbox" name="keepOffGPU"> Draw without the graphics card</label>
         <label class="check"><input type="checkbox" name="keepOffVCache"> Stay off the V-Cache cores</label>
         <p class="hint">The last two apply the next time you open the app.</p>
-        <label>CPU temperature source <input name="lhmUrl" spellcheck="false"></label>
+        <h3>Programs it works with</h3>
+        <label class="row">CPU temperature source <input name="lhmUrl" spellcheck="false"></label>
         <p class="hint">Needs LibreHardwareMonitor running with its remote web server on.</p>
-        <label>SpaceSniffer location <input name="sniffer" spellcheck="false" placeholder="Found by itself"></label>
-        <button type="button" id="check">Check for updates</button>
-        <p class="hint" id="checked" role="status"></p>
-        <button type="button" id="connect">Connect Claude</button>
-        <p class="hint">Adds this app to the Claude desktop app, so Claude can change your panels.</p>
-      </section>
-      <section>
-        <label>Server helper address <input name="agentUrl" placeholder="http://my-server:8771" spellcheck="false"></label>
-        <label>Server helper key <input name="agentToken" type="password" autocomplete="off"></label>
-        <label>Media tracker address <input name="trackerUrl" placeholder="http://my-server:8080" spellcheck="false"></label>
-        <label>Media tracker key <input name="trackerKey" type="password" autocomplete="off"></label>
-        <label>Services to watch <textarea name="services" rows="5" spellcheck="false"></textarea></label>
-        <p class="hint">One per line: Name | http://address:port</p>
-        <label>Games <textarea name="games" rows="4" spellcheck="false"></textarea></label>
-        <p class="hint">One per line: Name | Program.exe | page to open. Leave the program empty to open it by hand only. If the page is an app on this PC, the Open button starts it once it's been seen running; add its start options after another |, like --no-open</p>
+        <label class="row">SpaceSniffer location <input name="sniffer" spellcheck="false" placeholder="Found by itself"></label>
+        <h3>Updates and Claude</h3>
+        <div class="do"><button type="button" id="check">Check for updates</button><p class="hint" id="checked" role="status"></p></div>
+        <div class="do"><button type="button" id="connect">Connect Claude</button><p class="hint">Adds this app to the Claude desktop app, so Claude can change your panels.</p></div>
       </section>
     </div>
-    <p id="form-error" role="alert"></p>
     <footer>
       <button type="button" id="quit">Quit Command Center</button>
-      <span></span>
+      <p id="form-error" role="alert"></p>
       <button value="cancel" formnovalidate>Cancel</button>
       <button type="button" id="save" class="primary">Save settings</button>
     </footer>

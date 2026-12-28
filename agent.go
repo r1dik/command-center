@@ -222,7 +222,7 @@ func runAgent() error {
 	host, _ := os.Hostname()
 	fmt.Println("Command Center helper is running. Leave this window open.")
 	fmt.Println()
-	fmt.Println("In Command Center on your PC, open Settings and enter:")
+	fmt.Println("In Command Center on your PC, open Settings, then Server, and enter:")
 	fmt.Printf("  Helper address:  http://%s:%d\n", strings.ToLower(host), cfg.Port)
 	fmt.Printf("  Helper key:      %s\n\n", cfg.Token)
 	amp := newAMP(cfg.AMPURL)
