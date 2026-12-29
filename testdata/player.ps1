@@ -27,4 +27,4 @@ $t.EndTime = $t.MaxSeekTime = [TimeSpan]::FromSeconds(200)
 $t.Position = [TimeSpan]::FromSeconds(50)
 $c.UpdateTimelineProperties($t)
 "player ready"
-Start-Sleep 90
+Start-Sleep 600 # the build stops it when the tests are done
