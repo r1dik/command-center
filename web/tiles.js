@@ -58,8 +58,8 @@ function roomFor() {
   return best && best.w * best.h >= 110 ? best : { ...all, whole: true };
 }
 function placeRoom() {
-  const on = !!pop.open, r = on && roomFor(), layer = on && pop.layers.get(pop.open); document.body.classList.toggle("pop-open", on); document.body.classList.toggle("pop-whole", on && !!r.whole);
   const g = $("#grid"), bar = g.offsetWidth - g.clientWidth; // a scrollbar's room stays, so the player doesn't shift
+  const on = !!pop.open, r = on && roomFor(), layer = on && pop.layers.get(pop.open); document.body.classList.toggle("pop-open", on); document.body.classList.toggle("pop-whole", on && !!r.whole);
   if (!on) g.style.scrollbarGutter = ""; else if (bar) g.style.scrollbarGutter = "stable";
   if (on) { put(layer.room, r); layer.layer.style.paddingRight = 20 + bar + "px"; }
   for (const p of layout.panels) if (!p.in) live.get(p.id)?.node.classList.toggle("under", on && (p.row > 12 || hit(p, r))); // nothing shines through
