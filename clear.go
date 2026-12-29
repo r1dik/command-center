@@ -281,9 +281,8 @@ func (a *App) clearLoop() {
 	}
 	putBackLeftover()
 	var c clearing
-	var t target // the game, also one that isn't listed
 	for {
-		a.clearStep(&c, &t)
+		a.clearStep(&c)
 		select {
 		case <-a.quit:
 			return
@@ -293,21 +292,20 @@ func (a *App) clearLoop() {
 	}
 }
 
-func (a *App) clearStep(c *clearing, t *target) {
+func (a *App) clearStep(c *clearing) {
 	cfg := a.config()
 	g, playing := a.runningGame()
 	var ps []running
-	if cfg.ClearWay && !playing && (t.pid != 0 || fullscreenApp()) { // a game that isn't listed
+	if cfg.ClearWay && !playing && a.mayPlay() { // a game that isn't listed
 		ps = listRunning()
-		g, playing = unlistedGame(ps, *t)
+		g, playing = a.unlistedGame(ps)
 	}
 	if !cfg.ClearWay || !playing {
 		a.mover.putBack(false)
-		*c, *t = clearing{}, target{}
+		*c = clearing{}
 		a.setCleared(nil)
 		return
 	}
-	*t = g
 	show := &Cleared{Game: g.name, Now: true, Programs: []string{}}
 	defer a.setCleared(show)
 	if cfg.Cores[g.name] == "fast" {
@@ -342,32 +340,6 @@ func (a *App) clearStep(c *clearing, t *target) {
 	own := family(ps, ownRoots()...)
 	a.mover.move(toMove(ps, cfg, a.foundNow(), playedBy, own, session), sets, alive)
 	show.Programs = append(show.Programs, a.mover.names()...)
-}
-
-// unlistedGame is whatever fills the screen, unless it's known to be something else. was is the one
-// from last time: it counts until it closes, also when another window is in front.
-func unlistedGame(ps []running, was target) (target, bool) {
-	for _, p := range ps {
-		if was.pid != 0 && p.pid == was.pid {
-			if n, _ := programName(p.name, nil); n == was.name {
-				return was, true
-			}
-		}
-	}
-	if !fullscreenApp() {
-		return target{}, false
-	}
-	t, ok := foreground()
-	if !ok {
-		return target{}, false
-	}
-	for _, p := range ps {
-		if p.pid == t.pid && !notAGame.MatchString(p.name) && !clearDefault.MatchString(p.name) && !windowsOwn.MatchString(p.name) {
-			t.name, _ = programName(p.name, nil)
-			return t, true
-		}
-	}
-	return target{}, false
 }
 
 // foundNow is the list of games on this PC if it has been made already. It never waits for it.

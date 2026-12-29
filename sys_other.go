@@ -15,13 +15,17 @@ type source struct{}
 func newSource() *source                              { return &source{} }
 func (*source) read(m map[string]float64) string      { m["cpu.usage"], m["ram.pct"] = 10, 40; return "" }
 func (*source) bound(*App, map[string]float64) *Bound { return nil }
-func fullscreenApp() bool                             { return false }
-func beQuiet(bool)                                    {}
-func openWindow(string, bool) error                   { return errors.New("windows only") }
-func alert(msg string)                                { fmt.Println(msg) }
-func hideWindow(*exec.Cmd)                            {}
-func startsWithWindows() bool                         { return false }
-func setStartWithWindows(bool) error                  { return errors.New("windows only") }
+
+var fullWindows = func() []uint32 { return nil }
+
+var fullscreenApp = func() bool { return false }
+
+func beQuiet(bool)                   {}
+func openWindow(string, bool) error  { return errors.New("windows only") }
+func alert(msg string)               { fmt.Println(msg) }
+func hideWindow(*exec.Cmd)           {}
+func startsWithWindows() bool        { return false }
+func setStartWithWindows(bool) error { return errors.New("windows only") }
 
 func processNames() []string { return nil }
 

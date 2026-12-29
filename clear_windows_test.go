@@ -160,17 +160,16 @@ func TestClearTheWay(t *testing.T) {
 	}
 
 	var c clearing
-	var g target
-	a.clearStep(&c, &g)
+	a.clearStep(&c)
 	if st := a.state.Cleared; st == nil || st.Note != noteWait || !st.Now || len(sees(pids["Discord"])) != 0 {
 		t.Fatalf("it should wait first: %+v", st)
 	}
 	c.on, c.note = true, "" // as after four good readings
 	began := time.Now()
-	a.clearStep(&c, &g)
+	a.clearStep(&c)
 	t.Log("one step takes", time.Since(began))
 	began = time.Now()
-	a.clearStep(&c, &g)
+	a.clearStep(&c)
 	t.Log("and the next one", time.Since(began))
 	if !sameSets(sees(pids["Discord"]), sets) {
 		t.Error("Discord wasn't moved", sees(pids["Discord"]))
@@ -201,7 +200,7 @@ func TestClearTheWay(t *testing.T) {
 	if child == 0 || len(sees(uint32(child))) != 0 {
 		t.Error("the child", child, "has a preference")
 	}
-	a.clearStep(&c, &g)
+	a.clearStep(&c)
 	if !sameSets(sees(uint32(child)), sets) {
 		t.Error("the child of a listed program is moved at the next look")
 	}
@@ -210,12 +209,12 @@ func TestClearTheWay(t *testing.T) {
 	}
 
 	a.cfg.MoveApps = map[string]bool{"discord.exe": false, "unknown.exe": true}
-	a.clearStep(&c, &g)
+	a.clearStep(&c)
 	if len(sees(pids["Discord"])) != 0 || !sameSets(sees(pids["Unknown"]), sets) {
 		t.Error("a new choice counts at once")
 	}
 	a.state.Games[0].Running = false
-	a.clearStep(&c, &g)
+	a.clearStep(&c)
 	if len(sees(pids["Unknown"])) != 0 || isFile(movedPath()) || a.mover.watch != nil || a.state.Cleared.Now {
 		t.Error("not put back after the game", a.state.Cleared)
 	}

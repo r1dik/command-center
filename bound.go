@@ -25,6 +25,7 @@ const (
 	threadFull, threadStays = 85.0, 78.0
 	cpuFull                 = 95.0 // every core busy: threads take turns, so none looks full
 	hardlyDrawing           = 10.0 // of what the card can do: loading, or a plain menu
+	hardlyWorking           = 10.0 // a program whose busiest thread does less than this isn't what fills the card
 	coasting                = 0.55 // a card this far below its top clock isn't being pushed, whatever its load says
 )
 
@@ -184,8 +185,10 @@ func busiest(old, now program, took time.Duration) (one, all float64) {
 type target struct {
 	name   string
 	exes   []string // one of the games in Settings
-	pid    uint32   // or whatever fills the screen
+	pid    uint32   // or the one that fills a screen
 	listed bool
+
+	created uint64 // with pid, because Windows uses ids again
 }
 
 func (t target) is(pid uint32, name string) bool {
@@ -224,6 +227,10 @@ func (w *boundWatch) next(t target, ps []program, at time.Time, l load) *Bound {
 		}
 	}
 	if !found || l.gpu < 0 {
+		return nil
+	}
+	if l.gpu >= 30 && l.thread < hardlyWorking { // something else keeps the card busy, so this isn't the game
+		w.verdict = verdict{}
 		return nil
 	}
 	by := w.add(l)

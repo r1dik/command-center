@@ -38,13 +38,6 @@ func addressOf(b []byte) uint64 {
 	return uint64(uintptr(unsafe.Pointer(&b[0])))
 }
 
-// programs lists running programs with the time each of their threads has used. It opens none of them.
-func (s *source) programs(want func(uint32, string) bool) []program {
-	var list []byte
-	list, s.list = systemList(s.list)
-	return parsePrograms(list, addressOf(list), want)
-}
-
 // listRunning lists every running program, without opening any.
 func listRunning() []running {
 	list, _ := systemList(nil)
@@ -76,22 +69,22 @@ func foreground() (target, bool) {
 // bound looks only while a game runs or something fills the screen, so it costs nothing otherwise.
 func (s *source) bound(a *App, m map[string]float64) *Bound {
 	t, ok := a.runningGame()
-	if !ok && s.gpu != nil && fullscreenApp() {
-		if t, ok = foreground(); !ok && s.watch.pid != 0 { // the dashboard was clicked: the game is still there
-			t, ok = target{name: s.watch.name, pid: s.watch.pid}, true
-		}
-	}
-	if !ok || s.gpu == nil {
+	if s.gpu == nil || !ok && !a.mayPlay() {
 		s.watch, s.list = boundWatch{}, nil
 		return nil
 	}
-	ps, at := s.programs(t.is), time.Now()
-	if !t.listed && len(ps) == 1 {
-		t.name, _ = programName(ps[0].name, nil)
+	var list []byte
+	list, s.list = systemList(s.list) // with the time each thread has used; it opens none of them
+	at := time.Now()
+	if !ok {
+		if t, ok = a.unlistedGame(parseRunning(list, addressOf(list))); !ok || !fullscreenApp() {
+			s.watch = boundWatch{}
+			return nil
+		}
 	}
 	gpu, clock := s.gpu.busy(m)
 	l := load{gpu: gpu, clock: clock, cpu: m["cpu.usage"]}
-	b := s.watch.next(t, ps, at, l)
+	b := s.watch.next(t, parsePrograms(list, addressOf(list), t.is), at, l)
 	if b != nil {
 		m["game.thread"] = b.Thread
 	}

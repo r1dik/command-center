@@ -134,7 +134,8 @@ func TestBoundWatch(t *testing.T) {
 	}{
 		{game, 60, 97, ""}, {game, 60, 97, ""}, {game, 60, 97, "cpu"}, {game, 98, 40, "cpu"}, {game, 98, 40, "gpu"}, {game, 60, 40, "gpu"}, {game, 60, 40, "none"},
 		{film, 12, 30, ""}, {film, 12, 30, ""}, {film, 12, 30, ""}, {film, 40, 30, "none"},
-		{game, 50, 90, ""}, {game, -1, 90, ""}, // another program starts over, and an unknown load says nothing
+		{game, 71, 8, ""}, {game, 67, 1, ""}, {game, 67, 1, ""}, {game, 67, 50, ""}, {game, 67, 50, "none"}, // as good as asleep while the card works: that isn't the game
+		{film, 50, 90, ""}, {game, 50, 90, ""}, {game, -1, 90, ""}, // another program starts over, and an unknown load says nothing
 	} {
 		if got := step(c.tg, c.gpu, c.busy); got != c.want {
 			t.Errorf("reading %d: got %q, want %q", i, got, c.want)

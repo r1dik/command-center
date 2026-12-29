@@ -123,6 +123,7 @@ type App struct {
 
 	mover    mover
 	slow     slowWatch
+	screen   screenGame
 	checking sync.Mutex // one setup check at a time
 }
 

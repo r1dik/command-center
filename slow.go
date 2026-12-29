@@ -216,7 +216,7 @@ func (a *App) slowScene(ps []running) slowScene {
 	me := ownPID()
 	g, playing := a.runningGame()
 	if !playing {
-		g, playing = unlistedGame(ps, target{})
+		g, playing = a.unlistedGame(ps)
 	}
 	pids := []uint32{}
 	for _, p := range ps {

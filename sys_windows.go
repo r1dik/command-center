@@ -174,7 +174,7 @@ func (n *nvml) read(m map[string]float64) string {
 
 // ---- Staying out of the way of games ----
 
-func fullscreenApp() bool {
+var fullscreenApp = func() bool {
 	var st int32
 	r, _, _ := pNotifState.Call(uintptr(unsafe.Pointer(&st)))
 	return r == 0 && (st == 2 || st == 3) // busy (borderless full screen) or exclusive full screen
