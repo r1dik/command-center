@@ -14,6 +14,7 @@
   <span id="mode" role="status"></span>
   <button id="setup-note" hidden></button>
   <div id="game" hidden></div>
+  <button id="osrs" aria-pressed="false" hidden></button>
   <div id="bound" hidden><b></b><span></span></div>
   <div id="media" hidden>
     <img id="art" alt="" hidden>
@@ -65,6 +66,9 @@
         <h3 id="games-title">Games with a page</h3>
         <textarea name="games" rows="5" spellcheck="false" aria-labelledby="games-title"></textarea>
         <p class="hint">One per line: Name | Program.exe | page to open. Leave the program empty to open it by hand only. If the page is an app on this PC, the Open button starts it once it's been seen running; add its start options after another |, like --no-open</p>
+        <h3>Old School RuneScape</h3>
+        <label class="row">RuneLite export folder <input name="osrsFolder" spellcheck="false" placeholder="Found by itself"></label>
+        <div class="do"><button type="button" id="osrs-pick">Load a goals file</button><input type="file" id="osrs-file" accept=".json" hidden><p class="hint" id="osrs-note" role="status">Accounts in the file replace the goals they had here. Needs the Account Data Exporter plugin in RuneLite.</p></div>
       </section>
       <section role="tabpanel" id="page-cores" aria-labelledby="tab-cores">
         <div id="cores">

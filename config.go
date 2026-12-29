@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	configVer = 5
+	configVer = 6
 	gridCols  = 24
 	gridRows  = 12
 	maxPanels = 40
@@ -149,6 +149,7 @@ func writeJSON(path string, v any) error {
 func loadConfig() (*Config, error) {
 	c := defaultConfig()
 	if _, err := os.Stat(configPath()); errors.Is(err, os.ErrNotExist) {
+		addOSRS(c)
 		return c, writeJSON(configPath(), c)
 	}
 	// Clear the lists first, or JSON would fill gaps in saved items with the defaults.
@@ -203,6 +204,10 @@ func loadConfig() (*Config, error) {
 			strip.ID, strip.Title = "mixer", "Volume"
 			c.Panels = append(c.Panels, strip)
 		}
+		c.Ver = 5
+	}
+	if c.Ver < 6 { // 0.7 added Old School RuneScape
+		addOSRS(c)
 		c.Ver = configVer
 		return c, writeJSON(configPath(), c)
 	}
@@ -278,7 +283,7 @@ func checkPanel(p *Panel) error {
 		if p.Type == "chart" && len(p.Metrics) > 3 {
 			return errors.New("a chart takes at most 3 metrics; add a second chart for more")
 		}
-	case "services", "containers", "clock", "game", "amp", "media", "mixer", "upnext":
+	case "services", "containers", "clock", "game", "amp", "media", "mixer", "upnext", "osrs":
 	case "note":
 		if p.Text == "" {
 			return errors.New("a note panel needs text")

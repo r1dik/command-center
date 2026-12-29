@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	version     = "0.6.20"
+	version     = "0.7.0"
 	windowTitle = "Command Center"
 )
 
@@ -103,6 +103,7 @@ func runDashboard(mode string) error {
 		go mediaLoop(app)
 		go mixerLoop(app)
 		go app.upNextLoop()
+		go app.osrsLoop()
 		go app.wallpaperLoop()
 		go colorLoop(app)
 		go app.clearLoop()

@@ -240,7 +240,7 @@ function render() {
 // The small bar steps aside while a now playing panel is on screen.
 function aroundPanels() {
   document.body.classList.toggle("np-shown", layout.panels.some(p => p.type === "media" && p.row <= 12));
-  $("#volume").hidden = !layout.panels.some(p => p.type === "mixer");
+  $("#volume").hidden = !layout.panels.some(p => p.type === "mixer"); osrsButton();
 }
 // ---- header while a game page is open ----
 const STRIP = [["gpu.temp", "GPU"], ["gpu.usage", ""], ["gpu.power", ""], ["cpu.usage", "CPU"], ["cpu.temp", ""], ["gpu.vram_pct", "Video memory"], ["ram.pct", "Memory"]];
@@ -425,6 +425,153 @@ MAKE.upnext = (p, body) => {
     shelf.onwheel = e => { if (!e.deltaX) { e.preventDefault(); shelf.scrollLeft += e.deltaY; } };
     body.replaceChildren(shelf);
   };
+};
+
+// ---- Old School RuneScape ----
+// One tab for each account. The numbers at the top follow along while you play; the rest is only
+// drawn again when it changed, so an open list or a press is never pulled away.
+const osrs = { now: { accounts: [] }, tab: "", open: new Set(), pick: {} };
+const gp = n => { const a = Math.abs(n), s = n < 0 ? "-" : ""; return s + (a >= 999.5e6 ? +(a / 1e9).toFixed(2) + "B" : a >= 999500 ? +(a / 1e6).toFixed(1) + "M" : a >= 1000 ? Math.round(a / 1000) + "k" : String(a)); };
+const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 2 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : m < 2880 ? "yesterday" : Math.round(m / 1440) + " days ago"; };
+const lasts = s => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? m + " min" : m < 6000 ? `${Math.floor(m / 60)} h ${m % 60} min` : Math.round(m / 60) + " h"; };
+const onDay = d => new Date(d + "T12:00").toLocaleDateString([], { month: "short", day: "numeric" });
+const osrsLive = () => osrs.now.accounts.find(a => a.live);
+// Follows you to another account when you start playing it.
+function osrsNews(n) { const was = osrsLive()?.name; osrs.now = n; const is = osrsLive()?.name; if (is && is !== was) osrs.tab = is; osrsButton(); for (const l of live.values()) l.osrs?.(); }
+// The header button opens the panel over everything. While a game page is open it doubles as the strip.
+function osrsButton() {
+  const b = $("#osrs"), a = osrsLive(), s = a?.session, has = layout.panels.some(p => p.type === "osrs"); b.hidden = !has; if (!has) { showOSRS(false); return; }
+  const strip = a && document.body.classList.contains("game-open");
+  const t = !strip ? "OSRS" : [a.name, s?.skill && `${s.skill} ${s.level}`, s?.rate && gp(s.rate) + " XP/h", s?.eta && `${lasts(s.eta)} to ${s.level + 1}`].filter(Boolean).join("   ");
+  set(b, t); b.title = "Old School RuneScape";
+}
+function showOSRS(on) { document.body.classList.toggle("osrs-open", on); $("#osrs").setAttribute("aria-pressed", on); }
+$("#osrs").onclick = () => { const on = !document.body.classList.contains("osrs-open"), a = osrsLive(); if (on && a) { osrs.tab = a.name; for (const l of live.values()) l.osrs?.(); } showOSRS(on); };
+addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("osrs-open") && !$("#settings").open) { showOSRS(false); $("#osrs").focus(); } });
+
+function osrsBar(pct, label) { const b = el("div", "bar"), i = el("i"); i.style.width = pct + "%"; b.append(i); b.setAttribute("role", "progressbar"); b.setAttribute("aria-valuenow", Math.round(pct)); b.setAttribute("aria-label", label); return b; }
+function osrsSection(title, side) { const s = el("section"), h = el("h3", "", title); if (side) h.append(el("span", "", side)); s.append(h); return s; }
+// A list that remembers whether it was open.
+function osrsFold(key, head, make) {
+  const d = el("details"), s = el("summary"); s.append(...head); s.dataset.k = key; d.append(s); d.open = osrs.open.has(key);
+  const fill = () => { if (d.children.length === 1) d.append(make()); }; if (d.open) fill();
+  d.ontoggle = () => { d.open ? osrs.open.add(key) : osrs.open.delete(key); if (d.open) fill(); }; return d;
+}
+// Things the export knows tick themselves off; only the others can be pressed.
+function osrsCheck(a, goal, part, p, extra) {
+  const hand = p.hand, row = el(hand ? "label" : "div", (hand ? "check " : "") + "tick" + (p.done ? " done" : "")), text = el("span", "", p.text ?? p.title);
+  if (hand) { const i = el("input"); i.type = "checkbox"; i.checked = p.done; i.dataset.k = [a.name, goal, part].join("/"); i.onchange = async () => { try { await post("/api/osrs/tick", { account: a.name, goal, part, done: i.checked }); } catch (e) { i.checked = !i.checked; toast(e.message); } }; row.append(i); }
+  else { const m = mark(p.done ? true : "off"); m.setAttribute("aria-label", p.done ? "Done" : "Not done"); row.append(m); }
+  row.append(text); const left = p.left || extra; if (left && !p.done) row.append(el("small", "", left)); return row;
+}
+function osrsParts(a, g) { const box = el("div", "parts"); if (g.note) box.append(el("p", "hint", g.note)); (g.parts || []).forEach((p, i) => box.append(osrsCheck(a, g.id, i, p))); return box; }
+function osrsGoal(a, g) {
+  const parts = g.parts || [], top = el("div", "goal"), p = el("p"), n = parts.filter(x => x.done).length; p.append(el("span", "", g.title), el("span", "", g.done ? "Done" : parts.length > 1 ? `${n} of ${parts.length}` : parts[0]?.left || Math.floor(g.pct) + "%"));
+  top.append(p, osrsBar(g.pct, g.title)); if (g.done) top.classList.add("done");
+  return osrsFold(a.name + "/" + g.id, [top], () => parts.length ? osrsParts(a, g) : (() => { const box = osrsParts(a, g); box.append(osrsCheck(a, g.id, -1, { text: "Done", hand: true, done: g.done })); return box; })());
+}
+function osrsGoals(a) {
+  const main = a.goals.filter(g => !g.group); if (!main.length) return;
+  const s = osrsSection("Goals"); s.append(...main.map(g => osrsGoal(a, g))); return s;
+}
+function osrsLists(a) {
+  const by = Map.groupBy(a.goals.filter(g => g.group), g => g.group); if (!by.size) return;
+  const all = [...by.values()].flat(), s = osrsSection("Checklist", `${all.filter(g => g.done).length} of ${all.length}`); s.className = "long";
+  for (const [name, gs] of by) {
+    const n = gs.filter(g => g.done).length, head = el("div", "goal"), p = el("p"); p.append(el("span", "", name), el("span", "", `${n} of ${gs.length}`)); head.append(p, osrsBar(100 * n / gs.length, name));
+    s.append(osrsFold(a.name + "//" + name, [head], () => { const box = el("div", "parts"); for (const g of [...gs].sort((x, y) => x.done - y.done)) box.append(g.parts?.length > 1 ? osrsGoal(a, g) : osrsCheck(a, g.id, g.parts ? 0 : -1, g.parts ? { ...g.parts[0], text: g.title } : { title: g.title, hand: true, done: g.done }, g.note)); return box; }));
+  }
+  return s;
+}
+function osrsWheel(a) {
+  const w = a.wheel; if (!w) return;
+  const s = osrsSection("Current task", w.active?.group), act = (label, what, cls) => { const b = el("button", cls, label); b.dataset.k = a.name + "/wheel/" + what; b.onclick = attempt(async () => { b.disabled = true; try { await post("/api/osrs/wheel/" + what, { account: a.name }); } finally { b.disabled = false; } }); return b; };
+  if (w.active) {
+    s.append(el("b", "task", w.active.title)); if (w.active.note) s.append(el("p", "hint", w.active.note));
+    (w.active.parts || []).forEach((p, i) => s.append(osrsCheck(a, "wheel", i, p)));
+  } else s.append(el("p", "hint", "Nothing yet. Spin the wheel."));
+  const chips = el("div", "cats"), o = w.offer; for (const c of w.categories) { const n = el("span", "chip", c); if (c === (o?.category || w.wanted)) n.classList.add("on"); chips.append(n); }
+  s.append(chips); const row = el("div", "acts-row");
+  if (o) {
+    s.append(el("p", "offer", o.title ? `${o.category}: ${o.title}` : `${o.category}: no task waiting. Accept, and Claude writes one the next time you ask.`));
+    if (o.title && o.note) s.append(el("p", "hint", o.note));
+    if (o.title && w.active) s.append(el("p", "hint", `Accepting puts ${w.active.title} back in the pool.`));
+    row.append(act("Accept", "accept", "primary"), act("Veto", "veto"));
+  } else {
+    if (w.wanted) s.append(el("p", "offer", `Waiting for a ${w.wanted} task. Ask Claude for it.`));
+    const b = act("Spin", "spin"), go = b.onclick; // a short run past the categories first
+    b.onclick = async () => { b.disabled = true; if (!matchMedia("(prefers-reduced-motion:reduce)").matches) for (let i = 0; i < 12; i++) { [...chips.children].forEach((c, j) => c.classList.toggle("on", j === i % chips.children.length)); await new Promise(r => setTimeout(r, 60 + i * 8)); } go(); };
+    row.append(b); if (w.wanted) row.append(act("Cancel", "veto")); if (w.active) row.append(act("Finish task", "finish"));
+  }
+  s.append(row);
+  if (w.pool?.length) s.append(osrsFold(a.name + "//pool", [el("span", "dim", `${w.pool.length} waiting in the pool`)], () => { const box = el("div", "parts"); for (const c of w.pool) { const r = el("div", "tick"); r.append(el("span", "", c.title), el("small", "", c.category)); box.append(r); } return box; }));
+  return s;
+}
+function osrsPick(a) {
+  if (!a.pick) return; const s = osrsSection("Can't choose?"), out = el("p", "offer"), hint = el("p", "hint"), b = el("button", "", "Pick something for me"), from = () => a.goals.filter(g => !g.done);
+  const show = () => { const g = from().find(x => x.id === osrs.pick[a.name]); out.hidden = hint.hidden = !g; if (g) { out.textContent = g.title; hint.textContent = [g.group, g.note].filter(Boolean).join(": "); b.textContent = "Something else"; } };
+  b.dataset.k = a.name + "/pick"; b.onclick = () => { const l = from().filter(g => g.id !== osrs.pick[a.name]); if (!l.length) { toast("Everything on the list is done"); return; } osrs.pick[a.name] = l[Math.floor(Math.random() * l.length)].id; show(); };
+  s.append(out, hint, b); show(); return s;
+}
+function osrsBank(a) {
+  const days = a.days || [], moves = a.moves || []; if (!days.length && !moves.length) return;
+  const s = osrsSection("Bank and gear", a.value ? gp(a.value) + " gp" : "");
+  if (days.length > 1) {
+    const vs = days.map(d => d.value), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || hi || 1, t = d => +new Date(d + "T12:00"), t0 = t(days[0].day), t1 = t(days.at(-1).day);
+    const g = svg("svg", { viewBox: "0 0 1000 100", preserveAspectRatio: "none", role: "img", "aria-label": `From ${gp(vs[0])} to ${gp(vs.at(-1))}` }), box = el("div", "worth");
+    g.append(svg("path", { class: "line", stroke: "var(--accent)", d: "M" + days.map(d => `${(1000 * (t(d.day) - t0) / (t1 - t0)).toFixed(1)} ${(95 - 90 * (d.value - lo) / span).toFixed(1)}`).join("L") }));
+    const x = el("div", "ends"); x.append(el("span", "", `${onDay(days[0].day)}, ${gp(vs[0])}`), el("span", "", `${onDay(days.at(-1).day)}, ${gp(vs.at(-1))}`)); box.append(g); s.append(box, x);
+  }
+  if (moves.length) {
+    s.append(el("p", "hint", `Biggest changes since ${onDay(a.movesFrom)}`));
+    for (const m of moves) { const r = el("div", "tick"), v = el("small", m.value > 0 ? "up" : "down", (m.value > 0 ? "+" : "") + gp(m.value)); r.append(el("span", "", `${m.quantity > 0 ? "+" : ""}${m.quantity.toLocaleString()} ${m.name}`), v); s.append(r); }
+  } else s.append(el("p", "hint", a.movesFrom ? `Nothing gained or lost since ${onDay(a.movesFrom)}.` : "Gains and losses show up after a day or two."));
+  if (a.bankSeen) s.append(el("p", "hint", `Bank last opened ${ago(a.bankSeen)}`)); return s;
+}
+function osrsWishes(a) {
+  if (!a.wishes?.length) return; const s = osrsSection("Upgrades", a.missing ? "" : gp(a.coins) + " in coins");
+  for (const w of a.wishes) {
+    const r = el("div", "wish" + (w.owned ? " done" : "")), p = el("p"), can = w.price && a.coins >= w.price;
+    p.append(el("span", "", w.item), el("span", can && !w.owned ? "up" : "", w.owned ? "Owned" : !w.price ? "No price yet" : can ? gp(w.price) + ", you can afford it" : gp(w.price)));
+    r.append(p); if (w.price && !w.owned) r.append(osrsBar(Math.min(100, 100 * a.coins / w.price), w.item)); if (w.note) r.append(el("small", "", w.note)); s.append(r);
+  }
+  return s;
+}
+function osrsNear(a) {
+  if (!a.nearDiary?.length && !a.nearTasks?.length) return; const s = osrsSection("Closest to done");
+  for (const d of a.nearDiary || []) { const r = el("div", "tick"); r.append(el("span", "", d.name + " diary"), el("small", "", d.of === d.done ? "ready to claim" : `${d.of - d.done} left of ${d.of}`)); s.append(r); }
+  if (a.nearTasks?.length) s.append(osrsFold(a.name + "//tasks", [el("span", "dim", `${a.nearTier} combat achievements${a.pointsFor ? `, ${a.pointsLeft} points to the ${a.pointsFor} reward` : ""}`)], () => { const box = el("div", "parts"); for (const t of a.nearTasks) { const r = el("div", "tick"); r.append(el("span", "", t)); box.append(r); } return box; }));
+  return s;
+}
+MAKE.osrs = (p, body, live) => {
+  const tabs = el("div", "who-tabs"), nums = el("dl", "side nums"), now = el("p", "session"), main = el("div", "cols"), flow = el("div", "flow"), empty = el("p", "empty"); tabs.setAttribute("role", "tablist"); tabs.setAttribute("aria-label", "Accounts"); main.tabIndex = -1; main.append(flow);
+  body.append(tabs, nums, now, main, empty); let was = "", heads = "";
+  const NUMS = [["Total level", a => a.total.toLocaleString()], ["Combat", a => a.combat], ["XP today", a => gp(a.today)], ["XP this week", a => gp(a.week)], ["Coins", a => gp(a.coins)], ["Quests", a => a.quests[1] ? `${a.quests[0]} of ${a.quests[1]}` : "–"], ["Diaries", a => a.diaries[1] ? `${a.diaries[0]} of ${a.diaries[1]}` : "–"], ["Combat tasks", a => a.combats[1] ? `${a.combats[0]} of ${a.combats[1]}` : "–"]];
+  const dds = NUMS.map(([t]) => { const d = el("div"), dd = el("dd"); d.append(el("dt", "", t), dd); nums.append(d); return dd; });
+  const draw = () => {
+    const as = osrs.now.accounts, a = as.find(x => x.name === osrs.tab) || osrsLive() || as[0]; empty.hidden = !!a; tabs.hidden = nums.hidden = now.hidden = main.hidden = !a;
+    if (!a) { set(empty, osrs.now.note || "Looking for your accounts"); return; }
+    osrs.tab = a.name; const hk = JSON.stringify([as.map(x => [x.name, x.live]), a.name]);
+    if (hk !== heads) {
+      heads = hk; const focus = tabs.contains(document.activeElement);
+      tabs.replaceChildren(...as.map(x => { const b = el("button", x.live ? "on-now" : "", x.name); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", x === a); b.tabIndex = x === a ? 0 : -1; if (x.live) b.title = "Playing now"; b.onclick = () => { osrs.tab = x.name; draw(); main.scrollTop = 0; }; return b; }));
+      tabs.onkeydown = e => { const as = osrs.now.accounts, i = as.findIndex(x => x.name === osrs.tab), d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); osrs.tab = as[(i + d + as.length) % as.length].name; draw(); $("[aria-selected=true]", tabs).focus(); } }; if (focus) $("[aria-selected=true]", tabs).focus();
+    }
+    nums.hidden = !!a.missing; NUMS.forEach(([, f], i) => { if (!a.missing) set(dds[i], String(f(a))); }); dds[3].parentNode.title = a.weekFrom ? "Counted since " + onDay(a.weekFrom) : "";
+    const s = a.session; set(now, a.missing ? osrs.now.note || "No export for this account yet. Log in once with the plugin on." : [a.kind && a.kind[0].toUpperCase() + a.kind.slice(1), !a.live ? "Last played " + ago(a.seen) : !s?.skill ? "Playing now" : s.rate ? `${s.skill} ${s.level}, ${gp(s.rate)} XP an hour${s.eta ? `, ${lasts(s.eta)} to ${s.level + 1}` : ""}` : `Training ${s.skill}`, a.live && s?.gained ? gp(s.gained) + " XP since logging in" : "", a.slayer && "Slayer: " + a.slayer].filter(Boolean).join("   ·   ")); now.classList.toggle("on-now", a.live);
+    const { seen, session, today, week, live: l, bankSeen, ...rest } = a, key = JSON.stringify(rest); if (key === was) return; was = key;
+    const at = main.scrollTop, k = main.contains(document.activeElement) && document.activeElement.dataset.k;
+    flow.replaceChildren(...[osrsWheel, osrsGoals, osrsPick, osrsWishes, osrsNear, osrsBank, osrsLists].map(f => f(a)).filter(Boolean));
+    if (!a.goals.length && !a.wheel && !a.wishes) flow.append(el("p", "hint", "No goals yet. Load a goals file in Settings, under Games, or ask Claude to set some."));
+    main.scrollTop = at; if (k) [...main.querySelectorAll("[data-k]")].find(n => n.dataset.k === k)?.focus();
+  };
+  live.osrs = draw; draw(); let n = 0; return () => { osrsButton(); if (++n % 15 === 0) draw(); }; // for the "min ago"
+};
+$("#osrs-pick").onclick = () => $("#osrs-file").click();
+$("#osrs-file").onchange = async e => {
+  const f = e.target.files[0], n = $("#osrs-note"); if (!f) return; n.textContent = "Loading";
+  try { const r = await fetch("/api/osrs/import", { method: "POST", body: await f.text() }); if (!r.ok) throw Error((await r.text()).trim()); n.textContent = "Goals loaded for " + (await r.json()).names; } catch (x) { n.textContent = x.message; }
+  e.target.value = "";
 };
 
 // ---- background ----
@@ -652,7 +799,7 @@ $("#open-settings").onclick = attempt(async () => {
   const s = await (await fetch("/api/settings")).json();
   for (const o of F.backgroundFrom.querySelectorAll("[data-screen]")) o.remove();
   for (const w of s.wallpapers || []) { const o = el("option", "", w.title); o.value = "wallpaper:" + w.key; o.dataset.screen = ""; F.backgroundFrom.add(o, F.backgroundFrom.options.length - 1); }
-  for (const k of ["gameMode", "lhmUrl", "sniffer", "agentUrl", "trackerUrl", "background", "backgroundFrom"]) F[k].value = s[k];
+  for (const k of ["gameMode", "lhmUrl", "sniffer", "agentUrl", "trackerUrl", "background", "backgroundFrom", "osrsFolder"]) F[k].value = s[k] ?? "";
   const quiet = s.alwaysMuted || [], sounds = [...quiet, ...(state?.mixer || []).filter(c => c.id && c.id !== "system" && !quiet.some(q => q.id === c.id))].sort((a, b) => a.name.localeCompare(b.name));
   $("#muted div").replaceChildren(...sounds.map(c => { const l = el("label", "check"), i = el("input"); i.type = "checkbox"; i.value = c.id; i.checked = quiet.some(q => q.id === c.id); l.append(i, " " + c.name); return l; }));
   if (!sounds.length) $("#muted div").append(el("p", "hint", "Programs show up here once they've made a sound."));
@@ -667,7 +814,7 @@ $("#open-settings").onclick = attempt(async () => {
 $("#save").onclick = async () => {
   const s = { services: F.services.value.split("\n").filter(l => l.trim()).map(l => { const i = l.indexOf("|"); return { name: l.slice(0, i < 0 ? l.length : i).trim(), url: i < 0 ? "" : l.slice(i + 1).trim() }; }) };
   s.games = F.games.value.split("\n").filter(l => l.trim()).map(l => { const [name = "", exes = "", ...u] = l.split("|"); return { name: name.trim(), exes: exes.split(",").map(x => x.trim()).filter(Boolean), url: (u[0] || "").trim(), options: u.slice(1).join(" ").trim() }; });
-  for (const k of ["gameMode", "lhmUrl", "sniffer", "agentUrl", "agentToken", "trackerUrl", "trackerKey", "background", "backgroundFrom"]) s[k] = F[k].value.trim();
+  for (const k of ["gameMode", "lhmUrl", "sniffer", "agentUrl", "agentToken", "trackerUrl", "trackerKey", "background", "backgroundFrom", "osrsFolder"]) s[k] = F[k].value.trim();
   for (const k of ["startup", "keepOffGPU", "keepOffVCache"]) s[k] = F[k].checked;
   const box = $("#colors");
   if (!box.hidden) { s.colors = { screen: $("[data-screen-pick]", box).value, normal: $("[data-normal]", box).value, games: {} }; for (const g of box.querySelectorAll("[data-game]")) s.colors.games[g.dataset.game] = g.value; }
@@ -690,6 +837,7 @@ tickClock(); setInterval(tickClock, 1000);
 const es = new EventSource("/api/events");
 es.addEventListener("history", e => { for (const k in hist) delete hist[k]; Object.assign(hist, JSON.parse(e.data)); });
 es.addEventListener("mixer", e => { const m = JSON.parse(e.data); if (state) state.mixer = m; for (const l of live.values()) l.mixer?.(m); });
+es.addEventListener("osrs", e => osrsNews(JSON.parse(e.data)));
 es.addEventListener("wallpaper", e => { if (state) state.wallpaper = JSON.parse(e.data); $("#settings").open ? previewWall() : backdrop(); });
 es.addEventListener("closing", () => { for (const f of document.querySelectorAll("iframe")) f.remove(); });
 es.addEventListener("media", e => media(JSON.parse(e.data)));

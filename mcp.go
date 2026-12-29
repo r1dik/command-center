@@ -49,7 +49,8 @@ func str(d string) obj { return obj{"type": "string", "description": d} }
 func num(d string) obj { return obj{"type": "integer", "description": d} }
 
 func tools() []obj {
-	return append(baseTools(), ampTools(obj{"readOnlyHint": true, "openWorldHint": false}, obj{"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false})...)
+	ro, rw := obj{"readOnlyHint": true, "openWorldHint": false}, obj{"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false}
+	return append(append(baseTools(), ampTools(ro, rw)...), osrsTools(ro, rw)...)
 }
 
 func baseTools() []obj {
@@ -65,11 +66,11 @@ func baseTools() []obj {
 			"description": "Every panel on the dashboard with its position. Call this before changing the layout."},
 		{"name": "set_panel", "annotations": rw,
 			"description": "Add a panel, or change one by using its id; fields left out keep their value. The dashboard updates at once. The page is a 24-column, 12-row grid on an ultrawide. " +
-				"Types: stat (first metric large with a trend line, the rest listed), chart (1-3 metrics that share a unit, over time), meters (bars for percent metrics; 'disk.*' matches a group), services, containers, amp (AMP game servers), media (what's playing, with a large cover and controls; best at 8x5 or more), mixer (volume sliders per program; the user moves them), upnext (new episodes and titles partway through, from their media tracker; both suit wide strips 3 rows tall), clock, note (text), game (opens a game's companion page over the left 14 columns and any blank space to the right of them, while that game runs), web (url in a frame; sites that forbid framing, such as YouTube, stay blank), " +
+				"Types: stat (first metric large with a trend line, the rest listed), chart (1-3 metrics that share a unit, over time), meters (bars for percent metrics; 'disk.*' matches a group), services, containers, amp (AMP game servers), media (what's playing, with a large cover and controls; best at 8x5 or more), mixer (volume sliders per program; the user moves them), upnext (new episodes and titles partway through, from their media tracker; both suit wide strips 3 rows tall), osrs (Old School RuneScape accounts, best at 12x8 or more; see get_osrs), clock, note (text), game (opens a game's companion page over the left 14 columns and any blank space to the right of them, while that game runs), web (url in a frame; sites that forbid framing, such as YouTube, stay blank), " +
 				"custom (your own html, with inline style and script). A custom panel runs in a sandbox with no network or storage. Define window.onStats = (state) => {...} to receive the get_status data on every update. CSS variables: --bg --ink --dim --line --accent --good --bad.",
 			"inputSchema": schema(obj{
 				"id":      str("Lowercase id, e.g. gpu-fans"),
-				"type":    obj{"type": "string", "enum": []string{"stat", "chart", "meters", "services", "containers", "amp", "media", "mixer", "upnext", "clock", "note", "game", "web", "custom"}},
+				"type":    obj{"type": "string", "enum": []string{"stat", "chart", "meters", "services", "containers", "amp", "media", "mixer", "upnext", "osrs", "clock", "note", "game", "web", "custom"}},
 				"title":   str("Heading shown on the panel"),
 				"col":     num("Left column, 1-24. Leave col and row out to use the first free spot."),
 				"row":     num("Top row, from 1. Rows past 12 make the page scroll."),
@@ -141,7 +142,7 @@ func (a *App) callTool(name string, args json.RawMessage) (string, error) {
 		Exes                                        []string
 		IncludeHTML                                 bool `json:"include_html"`
 	}
-	if name != "set_panel" {
+	if name != "set_panel" && name != "set_osrs" {
 		if err := json.Unmarshal(args, &in); err != nil {
 			return "", errors.New("bad arguments")
 		}
@@ -149,6 +150,8 @@ func (a *App) callTool(name string, args json.RawMessage) (string, error) {
 	switch name {
 	case "list_server_types", "create_server", "get_server_settings", "set_server_setting", "install_server", "start_server":
 		return a.ampTool(name, args)
+	case "get_osrs", "set_osrs":
+		return a.osrsTool(name, args)
 	case "get_status":
 		a.mu.Lock()
 		defer a.mu.Unlock()

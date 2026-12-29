@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -125,6 +126,28 @@ func (a *App) handler(port int) http.Handler {
 		return nil, errors.New("unknown request")
 	})
 	post("/api/layout", a.postLayout)
+	post("/api/osrs/tick", func(r *http.Request) (any, error) {
+		var o osrsOrder
+		if json.NewDecoder(r.Body).Decode(&o) != nil {
+			return nil, errors.New("couldn't read that")
+		}
+		return nil, a.osrsTick(o)
+	})
+	post("/api/osrs/wheel/{do}", func(r *http.Request) (any, error) {
+		var in struct{ Account string }
+		if json.NewDecoder(r.Body).Decode(&in) != nil {
+			return nil, errors.New("couldn't read that")
+		}
+		return nil, a.osrsWheelDo(in.Account, r.PathValue("do"), nil)
+	})
+	post("/api/osrs/import", func(r *http.Request) (any, error) {
+		b, err := io.ReadAll(r.Body)
+		if err != nil {
+			return nil, errors.New("that file is too large")
+		}
+		names, err := a.osrsImport(b)
+		return obj{"names": names}, err
+	})
 	post("/api/undo", func(*http.Request) (any, error) { return nil, a.undoPanels() })
 	post("/api/remove/{id}", func(r *http.Request) (any, error) { return nil, a.removePanel(r.PathValue("id")) })
 	post("/api/sniff/{drive}", func(r *http.Request) (any, error) { return nil, a.sniff(r.PathValue("drive")) })
@@ -244,6 +267,7 @@ func (a *App) serveEvents(w http.ResponseWriter, r *http.Request) {
 	first := [][]byte{event("history", a.history), event("layout", a.layoutLocked()), event("state", a.state)}
 	a.subs[ch] = struct{}{}
 	a.mu.Unlock()
+	first = append(first, event("osrs", a.osrsNow()))
 	defer func() {
 		a.mu.Lock()
 		delete(a.subs, ch)
@@ -294,13 +318,14 @@ type settings struct {
 	Games          []Game            `json:"games"`
 	Cores          *coreSettings     `json:"cores,omitempty"`
 	Clear          *clearSettings    `json:"clear,omitempty"`
+	OSRSFolder     *string           `json:"osrsFolder,omitempty"`
 }
 
 func (a *App) getSettings(w http.ResponseWriter, r *http.Request) {
 	c := a.config()
 	w.Header().Set("Content-Type", "application/json")
 	cores := a.coreSettings()
-	json.NewEncoder(w).Encode(settings{c.GameMode, c.OffVCache, c.SoftRender, startsWithWindows(), c.LHMURL, c.Sniffer, &c.Colors, colorProfiles(), colorScreens(), c.AgentURL, "", c.AgentToken != "", c.TrackerURL, "", len(c.TrackerKey) > 0, c.Background, c.BackgroundFrom, wallpaperChoices(), c.SolidBlur, c.SolidClear, mutedPrograms(c), c.Services, c.Games, &cores, a.clearSettings()})
+	json.NewEncoder(w).Encode(settings{c.GameMode, c.OffVCache, c.SoftRender, startsWithWindows(), c.LHMURL, c.Sniffer, &c.Colors, colorProfiles(), colorScreens(), c.AgentURL, "", c.AgentToken != "", c.TrackerURL, "", len(c.TrackerKey) > 0, c.Background, c.BackgroundFrom, wallpaperChoices(), c.SolidBlur, c.SolidClear, mutedPrograms(c), c.Services, c.Games, &cores, a.clearSettings(), a.osrsFolderNow()})
 }
 
 func (a *App) postSettings(r *http.Request) (any, error) {
@@ -396,6 +421,11 @@ func (a *App) postSettings(r *http.Request) (any, error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+	if s.OSRSFolder != nil {
+		if err := a.osrsFolder(*s.OSRSFolder); err != nil {
+			return nil, fmt.Errorf("Everything else is saved, but %w", err)
+		}
 	}
 	wake(a.upNextWake)
 	wake(a.wallWake)
