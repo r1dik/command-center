@@ -154,11 +154,13 @@ const MAKE = {
           box.append(el("p", "hint", starting ? `Starting ${starting}. It opens here when it's ready.` : g && !g.window ? g.canStart ? `The ${g.name} app isn't open. Press Open ${g.name} to start it.` : `The ${g.name} page isn't answering at ${g.url}. Start its app yourself this once; after that the button can.` : games.length ? "Game pages open by themselves when the game starts." : "Add games in Settings")); body.replaceChildren(box);
         }
       }
+      if (full) openTile("", false);
       gameBar(full ? g : null, st);
     };
     $("#close-game").onclick = () => go(null, false);
     return update;
   },
+  tile: (p, body) => makeTile(p, body), // see tiles.js
   clock(p, body) { const t = el("div", "bigclock"); body.append(t); return () => set(t, time()); },
   note(p, body) { body.append(el("p", "note", p.text)); return () => {}; },
   web(p, body) { frame(body, p, p.url, "allow-scripts allow-same-origin allow-forms allow-popups"); return () => {}; },
@@ -219,27 +221,30 @@ function render() {
   if (dragging) return;
   document.documentElement.style.setProperty("--accent", layout.accent);
   backdrop();
-  aroundPanels();
+  tileLayers();
   const keep = new Set();
   for (const p of layout.panels) {
+    if (p.in === "-") continue; // a tile that isn't folded
     keep.add(p.id);
     // a custom panel's source isn't in the layout, so any layout event reloads it
-    const key = JSON.stringify([p.type, p.title, p.metrics, p.text, p.url, p.type === "custom" && layout.rev]);
+    const key = JSON.stringify([p.type, p.title, p.metrics, p.text, p.url, p.type === "custom" && layout.rev, p.panels]);
     let l = live.get(p.id);
     if (!l || l.key !== key) {
       const node = el("section", "panel is-" + p.type), body = el("div", "body"), tools = el("div", "tools"), rm = el("button", "", "Remove");
       if (p.title) node.append(el("h2", "", p.title));
-      rm.onclick = attempt(() => post("/api/remove/" + p.id)); tools.append(rm, el("i")); node.append(body, tools); node.dataset.id = p.id;
-      l?.node.remove(); l = { key, node }; l.update = MAKE[p.type](p, body, l); live.set(p.id, l); $("#grid").append(node);
+      if (p.type === "tile") { rm.textContent = "Unfold"; rm.onclick = attempt(() => unfold(p.id)); } else rm.onclick = attempt(() => post("/api/remove/" + p.id)); tools.append(rm, el("i")); node.append(body, tools); node.dataset.id = p.id;
+      l?.node.remove(); l = { key, node }; l.update = MAKE[p.type](p, body, l); live.set(p.id, l);
     }
-    put(l.node, p);
-    if (state) l.update(state);
+    const home = homeOf(p); if (l.node.parentNode !== home) home.append(l.node);
+    l.panel = p; put(l.node, p);
+    if (state && !resting(p)) l.update(state);
   }
   for (const [id, l] of live) if (!keep.has(id)) { l.node.remove(); live.delete(id); }
+  placeRoom(); tileOffer(); drawHeads();
 }
 // The small bar steps aside while a now playing panel is on screen.
 function aroundPanels() {
-  document.body.classList.toggle("np-shown", layout.panels.some(p => p.type === "media" && p.row <= 12));
+  document.body.classList.toggle("np-shown", layout.panels.some(p => p.type === "media" && p.row <= 12) && !document.body.classList.contains("pop-whole"));
   $("#volume").hidden = !layout.panels.some(p => p.type === "mixer"); osrsButton();
 }
 // ---- header while a game page is open ----
@@ -267,25 +272,26 @@ $("#volume").onclick = () => showVolume(!document.body.classList.contains("mix-o
 const put = (n, p) => { n.style.gridArea = `${p.row} / ${p.col} / span ${p.h} / span ${p.w}`; };
 
 // ---- arrange ----
+const beside = p => layout.panels.filter(q => q.id !== p.id && q.in === p.in); // on the same grid
 const hit = (a, b) => a.col < b.col + b.w && b.col < a.col + a.w && a.row < b.row + b.h && b.row < a.row + a.h;
-$("#grid").addEventListener("pointerdown", e => {
+$("#stage").addEventListener("pointerdown", e => {
   const node = e.target.closest(".panel"); if (!arranging || !node || e.target.closest("button")) return;
-  e.preventDefault(); const p = layout.panels.find(q => q.id === node.dataset.id), g = $("#grid"), gap = 10;
-  const cw = (g.clientWidth - 40 + gap) / 24, rh = (g.clientHeight - 30 + gap) / 12, resize = e.target.tagName === "I", start = { ...p }, x0 = e.clientX, y0 = e.clientY; let next = { ...p }, clash = false;
+  e.preventDefault(); const p = layout.panels.find(q => q.id === node.dataset.id), g = node.parentNode, gap = 10, pad = getComputedStyle(g), side = parseFloat(pad.paddingLeft) + parseFloat(pad.paddingRight), ends = parseFloat(pad.paddingTop) + parseFloat(pad.paddingBottom);
+  const cw = (g.clientWidth - side + gap) / 24, rh = (g.clientHeight - ends + gap) / 12, resize = e.target.tagName === "I", start = { ...p }, x0 = e.clientX, y0 = e.clientY; let next = { ...p }, clash = false;
   dragging = true; node.setPointerCapture(e.pointerId); node.classList.add("moving");
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const move = ev => {
     const dx = Math.round((ev.clientX - x0) / cw), dy = Math.round((ev.clientY - y0) / rh); next = { ...start };
-    if (resize) { next.w = clamp(start.w + dx, 2, 25 - start.col); next.h = clamp(start.h + dy, 2, 12); } else { next.col = clamp(start.col + dx, 1, 25 - start.w); next.row = clamp(start.row + dy, 1, 60); }
-    clash = layout.panels.some(q => q.id !== p.id && hit(next, q)); node.classList.toggle("clash", clash); put(node, next);
+    if (resize) { next.w = clamp(start.w + dx, 2, 25 - start.col); next.h = clamp(start.h + dy, 2, p.in ? 13 - start.row : 12); } else { next.col = clamp(start.col + dx, 1, 25 - start.w); next.row = clamp(start.row + dy, 1, p.in ? 13 - start.h : 60); }
+    clash = beside(p).some(q => hit(next, q)); node.classList.toggle("clash", clash); put(node, next);
   };
   const end = attempt(async ev => {
     node.removeEventListener("pointermove", move); node.removeEventListener("pointerup", end); node.removeEventListener("pointercancel", end);
     node.classList.remove("moving", "clash"); dragging = false; let change = [next];
     if (ev.type === "pointercancel") change = [];
     else if (clash) { // dropped on one panel of the same size: trade places
-      const on = layout.panels.filter(q => q.id !== p.id && hit(next, q)), o = on[0];
-      const mid = q => [q.col + q.w / 2, q.row + q.h / 2], near = layout.panels.filter(q => q.id !== p.id && q.w === p.w && q.h === p.h).sort((a, b) => Math.hypot(mid(a)[0] - mid(next)[0], mid(a)[1] - mid(next)[1]) - Math.hypot(mid(b)[0] - mid(next)[0], mid(b)[1] - mid(next)[1]))[0];
+      const on = beside(p).filter(q => hit(next, q)), o = on[0];
+      const mid = q => [q.col + q.w / 2, q.row + q.h / 2], near = beside(p).filter(q => q.w === p.w && q.h === p.h).sort((a, b) => Math.hypot(mid(a)[0] - mid(next)[0], mid(a)[1] - mid(next)[1]) - Math.hypot(mid(b)[0] - mid(next)[0], mid(b)[1] - mid(next)[1]))[0];
       if (!resize && near && on.includes(near)) change = [{ ...p, col: near.col, row: near.row }, { ...near, col: start.col, row: start.row }];
       else { change = []; toast(`No room there: it overlaps ${o.title || o.id}`); }
     }
@@ -445,7 +451,7 @@ function osrsButton() {
   const t = !strip ? "OSRS" : [a.name, s?.skill && `${s.skill} ${s.level}`, s?.rate && gp(s.rate) + " XP/h", s?.eta && `${lasts(s.eta)} to ${s.level + 1}`].filter(Boolean).join("   ");
   set(b, t); b.title = "Old School RuneScape";
 }
-function showOSRS(on) { document.body.classList.toggle("osrs-open", on); $("#osrs").setAttribute("aria-pressed", on); }
+function showOSRS(on) { if (on) openTile("", false); document.body.classList.toggle("osrs-open", on); $("#osrs").setAttribute("aria-pressed", on); }
 $("#osrs").onclick = () => { const on = !document.body.classList.contains("osrs-open"), a = osrsLive(); if (on && a) { osrs.tab = a.name; for (const l of live.values()) l.osrs?.(); } showOSRS(on); };
 addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("osrs-open") && !$("#settings").open) { showOSRS(false); $("#osrs").focus(); } });
 
@@ -803,7 +809,7 @@ $("#open-settings").onclick = attempt(async () => {
   const quiet = s.alwaysMuted || [], sounds = [...quiet, ...(state?.mixer || []).filter(c => c.id && c.id !== "system" && !quiet.some(q => q.id === c.id))].sort((a, b) => a.name.localeCompare(b.name));
   $("#muted div").replaceChildren(...sounds.map(c => { const l = el("label", "check"), i = el("input"); i.type = "checkbox"; i.value = c.id; i.checked = quiet.some(q => q.id === c.id); l.append(i, " " + c.name); return l; }));
   if (!sounds.length) $("#muted div").append(el("p", "hint", "Programs show up here once they've made a sound."));
-  colorForm(s); coreForm(s); clearForm(s.clear); setupList(state?.setup); lookSetup();
+  colorForm(s); tileForm(); coreForm(s); clearForm(s.clear); setupList(state?.setup); lookSetup();
   if (!F.backgroundFrom.value) F.backgroundFrom.value = "wallpaper";
   for (const k of ["startup", "keepOffGPU", "keepOffVCache"]) F[k].checked = s[k];
   F.games.value = (s.games || []).map(x => `${x.name} | ${x.exes.join(", ")} | ${x.url}${x.options ? " | " + x.options : ""}`).join("\n"); F.agentToken.value = ""; F.agentToken.placeholder = s.hasToken ? "Saved. Leave empty to keep it" : "";
@@ -824,7 +830,7 @@ $("#save").onclick = async () => {
   if ($("#cores").dataset.state === "ok") s.cores = { state: "ok", games: Object.fromEntries(picks.map(q => [q.game.name, q.value])), more: picks.filter(q => !q.listed && q.value).map(q => q.game) };
   if ($("#clear").dataset.state) s.clear = { on: $("#clear-on").checked, apps: [...document.querySelectorAll("#clear-apps input")].map(i => ({ exe: i.value, move: i.checked })) };
   b.disabled = true; $("#form-error").textContent = picks.some(q => q.value !== q.was) ? "Saving. Windows may ask for permission to change the cores." : "";
-  try { await post("/api/settings", s); $("#settings").close(); toast("Settings saved"); } catch (e) { $("#form-error").textContent = e.message; } finally { b.disabled = false; }
+  try { await post("/api/settings", s); await saveTiles(); $("#settings").close(); toast("Settings saved"); } catch (e) { $("#form-error").textContent = e.message; } finally { b.disabled = false; }
 };
 form.onsubmit = e => { if (e.submitter?.value !== "cancel") { e.preventDefault(); $("#save").click(); } };
 $("#connect").onclick = async () => { const n = $("#form-error"); try { await post("/api/connect-claude"); n.textContent = ""; $("#settings").close(); toast("Connected. Quit and reopen the Claude app to finish."); } catch (e) { n.textContent = e.message; } };
@@ -850,7 +856,7 @@ es.addEventListener("state", e => {
   bound(st.bound); setupNote(st.setup);
   if (fresh) { media(st.media); offerUpdate(st.update); }
   set($("#mode"), st.gaming ? "Game mode: updating every " + st.interval + " s" : "");
-  if (!document.hidden && !dragging) for (const l of live.values()) l.update(st);
+  if (!document.hidden && !dragging) { for (const l of live.values()) if (!resting(l.panel)) l.update(st); drawHeads(); }
 });
 es.onerror = () => set($("#mode"), "Not connected. Reopen Command Center if this stays.");
 document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });

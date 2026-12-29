@@ -59,6 +59,7 @@ func (a *App) handler(port int) http.Handler {
 	}
 	file("/{$}", "index.html", "text/html; charset=utf-8")
 	file("/app.js", "app.js", "text/javascript; charset=utf-8")
+	file("/tiles.js", "tiles.js", "text/javascript; charset=utf-8")
 	file("/icon.png", "icon.png", "image/png")
 	file("/style.css", "style.css", "text/css; charset=utf-8")
 	ui.HandleFunc("GET /panel/{id}", a.servePanel)
@@ -126,6 +127,8 @@ func (a *App) handler(port int) http.Handler {
 		return nil, errors.New("unknown request")
 	})
 	post("/api/layout", a.postLayout)
+	post("/api/tiles", a.postTiles)
+	post("/api/tiles-seen", func(*http.Request) (any, error) { return nil, a.tilesSeen() })
 	post("/api/osrs/tick", func(r *http.Request) (any, error) {
 		var o osrsOrder
 		if json.NewDecoder(r.Body).Decode(&o) != nil {
@@ -466,6 +469,9 @@ func (a *App) postLayout(r *http.Request) (any, error) {
 			}
 			if p.Col < 1 || p.Col+p.W-1 > gridCols || p.Row < 1 || p.Row > 200 {
 				return nil, errors.New("that position is off the grid")
+			}
+			if p.In != "" && p.Row+p.H-1 > gridRows {
+				return nil, errors.New("an open tile has no room below that")
 			}
 		}
 		for i := range ps {

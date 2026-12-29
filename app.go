@@ -158,6 +158,9 @@ type Layout struct {
 	Background string `json:"background"`
 	SolidBlur  int    `json:"solidBlur"`
 	SolidClear int    `json:"solidClear"`
+
+	Tiles      []TileWant `json:"tiles"` // those there are and those that could be
+	OfferTiles bool       `json:"offerTiles,omitempty"`
 }
 
 func (a *App) layoutLocked() Layout {
@@ -165,8 +168,9 @@ func (a *App) layoutLocked() Layout {
 	copy(ps, a.cfg.Panels)
 	for i := range ps {
 		ps[i].HTML = "" // served separately, from its own sandboxed page
+		ps[i].Spots = nil
 	}
-	return Layout{ps, a.cfg.Accent, a.cfg.Background, a.cfg.SolidBlur, a.cfg.SolidClear}
+	return Layout{ps, a.cfg.Accent, a.cfg.Background, a.cfg.SolidBlur, a.cfg.SolidClear, tileChoices(a.cfg.Panels), offerTiles(a.cfg)}
 }
 
 // changePanels runs fn on a copy of the panels, saves the result and keeps an undo step.
