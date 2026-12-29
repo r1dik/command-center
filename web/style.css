@@ -174,6 +174,7 @@ body.osrs-open:not(.arranging) .panel.is-osrs:not(.playing){visibility:visible;p
 .is-tile>h2{padding-right:28px}
 .tile-nums{display:flex;flex-wrap:wrap;gap:4px min(7cqw,36px);overflow:hidden;min-height:0;align-content:flex-start}.tile-nums>span{white-space:nowrap}
 .tile-nums small{display:block;color:var(--dim);font-size:14px}.tile-nums b{font-weight:400;font-size:clamp(24px,min(24cqh,11cqw),52px);line-height:1.05}.tile-nums i{font-style:normal;color:var(--dim);font-size:clamp(16px,min(12cqh,6cqw),24px);margin-left:.5em}
+@container (max-width:300px){.tile-nums>span:nth-child(n+3){display:none}}@container (max-height:140px){.is-tile .tile-nums b{font-size:20px}.is-tile .tile-nums i{font-size:15px}}
 .tile-line{display:flex;align-items:center;gap:8px;color:var(--dim);line-height:1.25;flex:none}.tile-line .warn{gap:0;flex:none}.tile-line .warn svg{width:18px;height:18px}
 .alarm .tile-line{color:var(--s2)}.panel.alarm{box-shadow:inset 0 0 0 2px var(--s2)}.alarm>h2{color:var(--s2)}
 .under{visibility:hidden}

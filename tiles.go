@@ -334,9 +334,13 @@ func grow(ps []*Panel, wide bool) int {
 		maxW, maxH := gridCols, gridRows
 		switch p.Type { // these gain nothing from more room
 		case "tile":
-			maxW, maxH = 8, 4
+			maxW, maxH = 9, 4
 		case "game":
-			maxW, maxH = 8, 5
+			maxW, maxH = 10, 5
+		case "meters":
+			if fewBars(*p) {
+				maxH = 5
+			}
 		}
 		q := *p
 		switch dir {
@@ -497,6 +501,10 @@ func lift(ps []*Panel) {
 
 // ---- inside a tile ----
 
+func fewBars(p Panel) bool {
+	return p.Type == "meters" && len(p.Metrics) < 4 && !strings.Contains(strings.Join(p.Metrics, " "), "*")
+}
+
 func setInside(ps []Panel, tile string) {
 	var in []*Panel
 	known := 0
@@ -542,27 +550,25 @@ func setInside(ps []Panel, tile string) {
 // spreadInside spreads panels over a tile's own grid: lists get tall columns on the right, numbers and
 // charts share the left in two rows.
 func spreadInside(in []*Panel) {
-	var wide, tall, small []*Panel
+	var wide, tall []*Panel
 	for _, p := range in {
 		switch {
-		case p.Type == "meters" && (len(p.Metrics) > 3 || strings.Contains(strings.Join(p.Metrics, " "), "*")):
-			tall = append(tall, p)
-		case p.Type == "meters":
-			small = append(small, p)
-		case p.Type == "services" || p.Type == "containers" || p.Type == "amp":
+		case p.Type == "meters", p.Type == "services" || p.Type == "containers" || p.Type == "amp":
 			tall = append(tall, p)
 		default:
 			wide = append(wide, p)
 		}
 	}
-	weight := map[string]int{"containers": 10, "amp": 8}
-	order := map[string]int{"meters": 0, "services": 1, "amp": 2, "containers": 3}
-	slices.SortStableFunc(tall, func(a, b *Panel) int { return order[a.Type] - order[b.Type] })
+	weigh := func(p *Panel) int {
+		if fewBars(*p) {
+			return 5
+		}
+		return map[string]int{"meters": 7, "services": 6, "amp": 7, "containers": 9}[p.Type]
+	}
+	order := []string{"meters", "services", "amp", "containers"}
+	slices.SortStableFunc(tall, func(a, b *Panel) int { return slices.Index(order, a.Type) - slices.Index(order, b.Type) })
 	if len(tall) > 5 || len(wide) > 0 && len(tall) > 2 {
 		wide, tall = append(wide, tall...), nil
-	}
-	if len(small) > len(tall) || len(wide) > 0 {
-		wide, small = append(wide, small...), nil
 	}
 	left := 0
 	if len(wide) > 0 {
@@ -587,18 +593,14 @@ func spreadInside(in []*Panel) {
 	}
 	total, sum, col := gridCols-left, 0, left+1
 	for _, p := range tall {
-		sum += max(7, weight[p.Type])
+		sum += weigh(p)
 	}
 	for i, p := range tall {
-		w := total * max(7, weight[p.Type]) / sum
+		w := total * weigh(p) / sum
 		if i == len(tall)-1 {
 			w = gridCols - col + 1
 		}
 		p.moveTo(Spot{col, 1, w, gridRows})
-		if i < len(small) { // two short bars share a column with a list
-			small[i].moveTo(Spot{col, 1, w, 4})
-			p.Row, p.H = 5, gridRows-4
-		}
 		col += w
 	}
 }

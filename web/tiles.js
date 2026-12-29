@@ -24,7 +24,7 @@ function tileFacts(p, st) {
   if (has("services")) { for (const s of st.services || []) if (!s.up) bad.push(`${s.name} is down`); if (st.services?.length) { server = true; good.push(count(st.services.length, "service")); } }
   if (has("containers") || has("amp")) {
     if (st.agent !== "off" && st.agent !== "ok") bad.push(st.agent[0].toUpperCase() + st.agent.slice(1));
-    if (has("containers")) { for (const c of st.containers || []) if (c.state !== "running") bad.push(`${c.name} isn't running`); if (st.containers?.length) { server = true; good.push(count(st.containers.length, "container")); } }
+    if (has("containers")) { for (const c of st.containers || []) if (c.state !== "running" && !(has("services") && (st.services || []).some(s => !s.up && s.name.toLowerCase() === c.name.toLowerCase()))) bad.push(`${c.name} isn't running`); if (st.containers?.length) { server = true; good.push(count(st.containers.length, "container")); } }
     if (has("amp")) {
       for (const s of st.servers || []) if (s.state === "failed") bad.push(`${s.name} has failed`);
       const on = (st.servers || []).filter(s => s.state === "up"), n = on.reduce((a, s) => a + (s.players || 0), 0); if (on.length) good.push(count(on.length, "game server") + " on" + (n ? ` with ${count(n, "player")}` : ""));
@@ -59,8 +59,10 @@ function roomFor() {
 }
 function placeRoom() {
   const on = !!pop.open, r = on && roomFor(), layer = on && pop.layers.get(pop.open); document.body.classList.toggle("pop-open", on); document.body.classList.toggle("pop-whole", on && !!r.whole);
-  if (on) put(layer.room, r);
-  for (const p of layout.panels) if (!p.in) live.get(p.id)?.node.classList.toggle("under", on && hit(p, r)); // nothing shines through
+  const g = $("#grid"), bar = g.offsetWidth - g.clientWidth; // a scrollbar's room stays, so the player doesn't shift
+  if (!on) g.style.scrollbarGutter = ""; else if (bar) g.style.scrollbarGutter = "stable";
+  if (on) { put(layer.room, r); layer.layer.style.paddingRight = 20 + bar + "px"; }
+  for (const p of layout.panels) if (!p.in) live.get(p.id)?.node.classList.toggle("under", on && (p.row > 12 || hit(p, r))); // nothing shines through
   aroundPanels();
 }
 function openTile(id, focus = true) {
