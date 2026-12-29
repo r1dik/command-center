@@ -35,7 +35,8 @@
     <button id="close-game">Close page</button>
   </nav>
 </header>
-<main id="grid"></main>
+<div id="stage"><main id="grid"></main></div>
+<section id="tile-offer" aria-label="New: tiles" hidden></section>
 <section id="slow" aria-labelledby="slow-title" hidden>
   <h2 id="slow-title">What's slowing me down?</h2>
   <button id="slow-close" aria-label="Close this list"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
@@ -52,6 +53,7 @@
       <button type="button" role="tab" id="tab-games" aria-controls="page-games">Games</button>
       <button type="button" role="tab" id="tab-cores" aria-controls="page-cores" hidden>Processor cores</button>
       <button type="button" role="tab" id="tab-setup" aria-controls="page-setup">Setup check</button>
+      <button type="button" role="tab" id="tab-tiles" aria-controls="page-tiles">Tiles</button>
       <button type="button" role="tab" id="tab-background" aria-controls="page-background">Background</button>
       <button type="button" role="tab" id="tab-sound" aria-controls="page-sound">Sound</button>
       <button type="button" role="tab" id="tab-server" aria-controls="page-server">Server</button>
@@ -89,6 +91,11 @@
         <h3>Is this PC set up for speed?</h3>
         <ul id="setup"></ul>
         <p class="hint">It only looks, and changes nothing. It looks again by itself, but never while you play.</p>
+      </section>
+      <section role="tabpanel" id="page-tiles" aria-labelledby="tab-tiles">
+        <h3>Panels that fold into one tile</h3>
+        <div id="tile-rows"></div>
+        <p class="hint">Press a tile to open its panels over everything but the music player. Unfolded, they go back to where they were. The dashboard remembers both layouts, so you can use Arrange in each, and inside an open tile too.</p>
       </section>
       <section role="tabpanel" id="page-background" aria-labelledby="tab-background">
         <label class="row">Background
@@ -138,6 +145,7 @@
     </footer>
   </form>
 </dialog>
+<script src="/tiles.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

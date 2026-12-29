@@ -50,7 +50,7 @@ func num(d string) obj { return obj{"type": "integer", "description": d} }
 
 func tools() []obj {
 	ro, rw := obj{"readOnlyHint": true, "openWorldHint": false}, obj{"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false}
-	return append(append(baseTools(), ampTools(ro, rw)...), osrsTools(ro, rw)...)
+	return append(append(append(baseTools(), ampTools(ro, rw)...), osrsTools(ro, rw)...), tileTool(rw))
 }
 
 func baseTools() []obj {
@@ -63,11 +63,11 @@ func baseTools() []obj {
 		{"name": "get_history", "annotations": ro, "inputSchema": schema(obj{"metric": str("Metric name from get_status")}, "metric"),
 			"description": "Recent readings of one metric (up to 300 points, about 10 minutes)."},
 		{"name": "list_panels", "annotations": ro, "inputSchema": schema(obj{"include_html": obj{"type": "boolean", "description": "Include the source of custom panels"}}),
-			"description": "Every panel on the dashboard with its position. Call this before changing the layout."},
+			"description": "Every panel on the dashboard with its position. A panel with a tile's id under in is folded into that tile, and its position is on the tile's own 24 by 12 grid; a tile with in \"-\" isn't in use. Call this before changing the layout."},
 		{"name": "set_panel", "annotations": rw,
 			"description": "Add a panel, or change one by using its id; fields left out keep their value. The dashboard updates at once. The page is a 24-column, 12-row grid on an ultrawide. " +
 				"Types: stat (first metric large with a trend line, the rest listed), chart (1-3 metrics that share a unit, over time), meters (bars for percent metrics; 'disk.*' matches a group), services, containers, amp (AMP game servers), media (what's playing, with a large cover and controls; best at 8x5 or more), mixer (volume sliders per program; the user moves them), upnext (new episodes and titles partway through, from their media tracker; both suit wide strips 3 rows tall), osrs (Old School RuneScape accounts, best at 12x8 or more; see get_osrs), clock, note (text), game (opens a game's companion page over the left 14 columns and any blank space to the right of them, while that game runs), web (url in a frame; sites that forbid framing, such as YouTube, stay blank), " +
-				"custom (your own html, with inline style and script). A custom panel runs in a sandbox with no network or storage. Define window.onStats = (state) => {...} to receive the get_status data on every update. CSS variables: --bg --ink --dim --line --accent --good --bad.",
+				"custom (your own html, with inline style and script). A custom panel runs in a sandbox with no network or storage. Define window.onStats = (state) => {...} to receive the get_status data on every update. To fold panels into one tile, use set_tile. CSS variables: --bg --ink --dim --line --accent --good --bad.",
 			"inputSchema": schema(obj{
 				"id":      str("Lowercase id, e.g. gpu-fans"),
 				"type":    obj{"type": "string", "enum": []string{"stat", "chart", "meters", "services", "containers", "amp", "media", "mixer", "upnext", "osrs", "clock", "note", "game", "web", "custom"}},
@@ -81,7 +81,7 @@ func baseTools() []obj {
 				"url":     str("For web panels"),
 				"html":    str("For custom panels, up to 200 KB"),
 			}, "id")},
-		{"name": "remove_panel", "annotations": rm, "description": "Remove a panel. undo brings it back.", "inputSchema": schema(obj{"id": str("Panel id")}, "id")},
+		{"name": "remove_panel", "annotations": rm, "description": "Remove a panel. undo brings it back. Removing a tile puts its panels back on the dashboard.", "inputSchema": schema(obj{"id": str("Panel id")}, "id")},
 		{"name": "undo", "annotations": rw, "description": "Undo the last panel change (up to 30, until the app closes).", "inputSchema": schema(obj{})},
 		{"name": "set_accent", "annotations": rw, "description": "Change the accent color.", "inputSchema": schema(obj{"color": str("Hex color such as #338ced")}, "color")},
 		{"name": "set_always_muted", "annotations": rw, "description": "Set which programs are kept muted at all times and left off the volume mixer. Replaces the list. Unmuting is up to the user.",
@@ -142,7 +142,7 @@ func (a *App) callTool(name string, args json.RawMessage) (string, error) {
 		Exes                                        []string
 		IncludeHTML                                 bool `json:"include_html"`
 	}
-	if name != "set_panel" && name != "set_osrs" {
+	if name != "set_panel" && name != "set_osrs" && name != "set_tile" {
 		if err := json.Unmarshal(args, &in); err != nil {
 			return "", errors.New("bad arguments")
 		}
@@ -150,6 +150,8 @@ func (a *App) callTool(name string, args json.RawMessage) (string, error) {
 	switch name {
 	case "list_server_types", "create_server", "get_server_settings", "set_server_setting", "install_server", "start_server":
 		return a.ampTool(name, args)
+	case "set_tile":
+		return a.setTileTool(args)
 	case "get_osrs", "set_osrs":
 		return a.osrsTool(name, args)
 	case "get_status":
@@ -180,15 +182,23 @@ func (a *App) callTool(name string, args json.RawMessage) (string, error) {
 				return nil, errors.New("bad arguments")
 			}
 			i := indexPanel(ps, id.ID)
-			p := Panel{}
+			p, old := Panel{}, Panel{}
 			if i >= 0 {
-				p = ps[i]
+				p, old = ps[i], ps[i]
 				p.Metrics = append([]string(nil), p.Metrics...)
 			}
+			p.In, p.Panels, p.Spots = "", nil, nil // these belong to set_tile
 			d := json.NewDecoder(bytes.NewReader(args))
 			d.DisallowUnknownFields()
 			if err := d.Decode(&p); err != nil {
 				return nil, fmt.Errorf("bad arguments: %v", err)
+			}
+			if p.In != "" || p.Panels != nil || p.Spots != nil || (p.Type == "tile") != (old.Type == "tile") {
+				return nil, errors.New("use set_tile for tiles")
+			}
+			p.In, p.Panels, p.Spots = old.In, old.Panels, old.Spots
+			if p.In != "" && !p.isTile() && !canFold(p.Type) {
+				return nil, fmt.Errorf("a %s panel can't be in a tile; take %s out with set_tile first", p.Type, p.ID)
 			}
 			if err := checkPanel(&p); err != nil {
 				return nil, err
@@ -198,6 +208,9 @@ func (a *App) callTool(name string, args json.RawMessage) (string, error) {
 			}
 			if p.Col < 1 || p.Col+p.W-1 > gridCols || p.Row < 1 || p.Row > 200 {
 				return nil, errors.New("that position is off the grid")
+			}
+			if p.In != "" && !p.isTile() && p.Row+p.H-1 > gridRows {
+				return nil, errors.New("an open tile has 12 rows; make room in it first")
 			}
 			for _, o := range ps {
 				if o.ID != p.ID && overlaps(p, o) {
@@ -376,11 +389,7 @@ func indexPanel(ps []Panel, id string) int {
 
 func (a *App) removePanel(id string) error {
 	return a.changePanels(func(ps []Panel) ([]Panel, error) {
-		i := indexPanel(ps, id)
-		if i < 0 {
-			return nil, errors.New("no panel with that id")
-		}
-		return append(ps[:i], ps[i+1:]...), nil
+		return withoutPanel(ps, id)
 	})
 }
 

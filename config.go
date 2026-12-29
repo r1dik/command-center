@@ -46,6 +46,10 @@ type Panel struct {
 	Text    string   `json:"text,omitempty"`
 	URL     string   `json:"url,omitempty"`
 	HTML    string   `json:"html,omitempty"`
+
+	In     string          `json:"in,omitempty"`     // the folded tile it is in now, see tiles.go
+	Panels []string        `json:"panels,omitempty"` // for a tile: what's in it
+	Spots  map[string]Spot `json:"spots,omitempty"`  // its places in the layouts not in use
 }
 
 type Config struct {
@@ -78,6 +82,7 @@ type Config struct {
 	ClearWay       bool              `json:"clearWay"`                // see clear.go
 	MoveApps       map[string]bool   `json:"moveApps,omitempty"`      // changes to the usual list, by program
 	IgnoredChecks  []string          `json:"ignoredChecks,omitempty"` // see setup.go
+	TilesSeen      bool              `json:"tilesSeen,omitempty"`     // the offer to fold panels was answered
 }
 
 func newToken() string {
@@ -283,7 +288,7 @@ func checkPanel(p *Panel) error {
 		if p.Type == "chart" && len(p.Metrics) > 3 {
 			return errors.New("a chart takes at most 3 metrics; add a second chart for more")
 		}
-	case "services", "containers", "clock", "game", "amp", "media", "mixer", "upnext", "osrs":
+	case "services", "containers", "clock", "game", "amp", "media", "mixer", "upnext", "osrs", "tile":
 	case "note":
 		if p.Text == "" {
 			return errors.New("a note panel needs text")
@@ -316,7 +321,7 @@ func checkPanel(p *Panel) error {
 }
 
 func overlaps(a, b Panel) bool {
-	return a.Col < b.Col+b.W && b.Col < a.Col+a.W && a.Row < b.Row+b.H && b.Row < a.Row+a.H
+	return a.In == b.In && a.In != tileOff && a.Col < b.Col+b.W && b.Col < a.Col+a.W && a.Row < b.Row+b.H && b.Row < a.Row+a.H
 }
 
 // fitBlank gives p the largest blank area on the first screen, within these sizes.
