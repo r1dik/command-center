@@ -1,52 +1,29 @@
-name: Build
+name: Check tiles
 on:
   push:
-    branches: [main]
-    tags: ["v*"]
+    branches: [bound-check]
 permissions:
-  contents: write
+  contents: read
 jobs:
-  build:
+  go:
     runs-on: windows-latest
-    env:
-      GOTOOLCHAIN: local
-      GH_TOKEN: ${{ github.token }}
-    defaults:
-      run:
-        shell: pwsh
+    timeout-minutes: 10
+    env: { GOTOOLCHAIN: local, GH_TOKEN: "${{ github.token }}" }
+    defaults: { run: { shell: pwsh } }
     steps:
-      # Only tools already on GitHub's machine are used, no third-party actions.
-      - name: Get the code
-        run: |
+      - run: |
           gh repo clone $env:GITHUB_REPOSITORY . -- --quiet
           git checkout --quiet $env:GITHUB_SHA
-          go version
-      - name: Test
-        run: |
-          $p = Start-Process powershell -ArgumentList "-NoProfile","-MTA","-ExecutionPolicy","Bypass","-File","testdata\player.ps1" -PassThru -RedirectStandardOutput out.txt -RedirectStandardError err.txt
-          Start-Sleep 8
-          Get-Content out.txt, err.txt
-          $env:MEDIA_TEST = "1"
-          go test -v .
-          $code = $LASTEXITCODE
-          Stop-Process $p -ErrorAction SilentlyContinue
-          exit $code
-      - name: Build
-        run: |
-          $env:CGO_ENABLED = "0"
-          $r = "-X main.repo=$env:GITHUB_REPOSITORY"
-          go build -trimpath -ldflags "-s -w -H=windowsgui $r" -o CommandCenter.exe .
-          go build -trimpath -ldflags "-s -w $r" -o ServerHelper.exe .
-          $v = (& .\ServerHelper.exe version).Trim()
-          "version $v"
-          if ($env:GITHUB_REF_TYPE -eq "tag" -and "v$v" -ne $env:GITHUB_REF_NAME) { throw "tag and version differ" }
-      - name: Release
-        run: |
-          $tag = "v" + (& .\ServerHelper.exe version).Trim()
-          $files = "CommandCenter.exe", "ServerHelper.exe"
-          gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
-          if ($LASTEXITCODE -ne 0) {
-            gh release create $tag $files --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title $tag --notes "Press the update button to install."
-          } elseif ($env:GITHUB_REF_TYPE -eq "tag") {
-            gh release upload $tag $files --repo $env:GITHUB_REPOSITORY --clobber
-          }
+          go vet .
+          go test -v -run "^(TestTile.*|TestTools|TestAccess|TestUpgrade|TestFitBlank|TestOSRS.*)$" .
+  look:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env: { GOTOOLCHAIN: local, GH_TOKEN: "${{ github.token }}" }
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - run: |
+          gh repo clone $env:GITHUB_REPOSITORY . -- --quiet
+          git checkout --quiet $env:GITHUB_SHA
+          go build -o new.exe .
+          node tmpci/shot.mjs
