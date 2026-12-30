@@ -20,7 +20,7 @@ async function run(name, panel, args, f) {
     click: async q => { const e = Object.values(await wd("POST", S + "/element", { using: "css selector", value: q }))[0]; await wd("POST", `${S}/element/${e}/click`, {}); }, size: async (width, height) => { await wd("POST", S + "/window/rect", { width, height }); await wait(500); },
     open: async () => { await wd("POST", S + "/url", { url: `http://127.0.0.1:${c.port}/login?k=${c.uiToken}` }); await wait(1800); await js(() => { window.errs = []; addEventListener("error", e => errs.push(e.message)); addEventListener("unhandledrejection", e => errs.push(String(e.reason))); }); },
     mcp: async (tool, a) => (await (await fetch(`http://127.0.0.1:${c.port}/mcp`, { method: "POST", headers: { Authorization: "Bearer " + c.mcpToken }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: tool, arguments: a } }) })).json()).result };
-  await T.open(); try { await f(T); } catch (e) { ok("run " + name, false, e.stack); }
+  await T.open(); await js(b => post("/api/osrs/import", b), { accounts }); await wait(600); await tab(T, "Tester"); await wait(200); try { await f(T); } catch (e) { ok("run " + name, false, e.stack); }
   const errs = await js("return errs"); ok("no page errors", !errs.length, JSON.stringify(errs)); await wd("DELETE", S); app.kill(); await wait(300);
 }
 const tab = (T, n) => T.js(n => { osrs.tab = n; wheelRedraw(); }, n);
