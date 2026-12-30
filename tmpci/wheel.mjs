@@ -26,7 +26,7 @@ async function run(name, panel, args, f) {
 const tab = (T, n) => T.js(n => { osrs.tab = n; wheelRedraw(); }, n);
 // What's under the pointer's tip, by looking at the page itself.
 const see = T => T.js(() => {
-  const d = document.querySelector(".wheel"), p = document.querySelector(".pin").getBoundingClientRect(), b = d.getBoundingClientRect(), y = b.top + b.height / 2, hits = document.elementsFromPoint(b.right - b.width * .12, y), seg = hits.find(n => n.tagName === "path"), cats = osrs.now.accounts.find(a => a.name === osrs.tab).wheel.categories;
+  const d = document.querySelector(".wheel"), p = document.querySelector(".pin").getBoundingClientRect(), b = d.getBoundingClientRect(), y = b.top + b.height / 2, hits = document.elementsFromPoint(b.right - b.width * .1, y), seg = hits.find(n => n.tagName === "path"), cats = osrs.now.accounts.find(a => a.name === osrs.tab).wheel.categories;
   const i = seg ? [...seg.parentNode.querySelectorAll("path")].indexOf(seg) : -1, t = document.querySelector(".disc span.on")?.getBoundingClientRect();
   return { cat: cats[i], lit: seg?.classList.contains("on"), level: t && Math.abs(t.top + t.height / 2 - y) / b.height, says: document.querySelector(".drawn .offer").textContent, offer: osrs.now.accounts.find(a => a.name === osrs.tab).wheel.offer?.category, accept: !!document.querySelector("[data-k$='/wheel/accept']"), going: !!wheels.spin[osrs.tab], pinRight: p.left > b.left + b.width / 2, m: new DOMMatrix(getComputedStyle(document.querySelector(".disc")).transform) && (() => { const m = new DOMMatrix(getComputedStyle(document.querySelector(".disc")).transform); return Math.atan2(m.b, m.a) * 180 / Math.PI; })() };
 });
@@ -58,8 +58,8 @@ if (part === "spin") await run("spins", [1, 1, 12, 12], [], async T => {
 const fits = T => T.js(() => {
   const out = [], w = document.querySelector(".wheel"), b = w.getBoundingClientRect(), c = w.closest(".cols"), cb = c.getBoundingClientRect(), h = document.querySelector(".hub").getBoundingClientRect(), sec = w.closest("section").getBoundingClientRect(), z = w.currentCSSZoom || 1; if (c.scrollWidth > c.clientWidth + 1) out.push("scrolls sideways");
   if (b.left < sec.left - 1 || b.right > sec.right + 1) out.push("wheel wider than its column"); if (document.querySelector(".pin").getBoundingClientRect().right > cb.right + 1) out.push("pointer cut off");
-  const R = b.width / 2, n = w.querySelectorAll("path").length, step = Math.PI / n; const cut = [];
-  for (const t of w.querySelectorAll(".disc span")) { if (t.scrollHeight > t.clientHeight + 1 || t.scrollWidth > t.clientWidth + 1) cut.push(t.textContent); const r0 = 14.5 / 50 * R + (t.offsetWidth - Math.max(...[...(() => { const g = document.createRange(); g.selectNodeContents(t); return [t.offsetWidth]; })()])) * z; if (n > 2 && t.offsetHeight * z / 2 > r0 * Math.tan(step) * 1.25) out.push(`${t.textContent}: ${t.offsetHeight * z | 0} high, room for ${2 * r0 * Math.tan(step) | 0}`); }
+  const R = b.width * .48, n = w.querySelectorAll("path").length, step = Math.PI / n; const cut = [];
+  for (const t of w.querySelectorAll(".disc span")) { if (t.scrollHeight > t.clientHeight + 1 || t.scrollWidth > t.clientWidth + 1) cut.push(t.textContent); const r0 = 14 / 48 * R + (t.offsetWidth - Math.max(...[...(() => { const g = document.createRange(); g.selectNodeContents(t); return [t.offsetWidth]; })()])) * z; if (n > 2 && t.offsetHeight * z / 2 > r0 * Math.tan(step) * 1.25) out.push(`${t.textContent}: ${t.offsetHeight * z | 0} high, room for ${2 * r0 * Math.tan(step) | 0}`); }
   return { out, cut, wheel: Math.round(b.width / z), font: getComputedStyle(w.querySelector(".disc span")).fontSize, hub: Math.round(h.width / z), cols: Math.round(cb.width / z) + "x" + Math.round(cb.height / z) };
 });
 if (part === "sizes") {
@@ -70,7 +70,7 @@ if (part === "sizes") {
   });
   for (const [k, p] of [["small", [1, 1, 4, 5]], ["low", [1, 1, 8, 4]], ["narrow", [1, 1, 3, 9]]]) await run(k, p, [], async T => {
     let x = await fits(T); ok("fits", !x.out.length, JSON.stringify(x)); await T.js(() => { const c = document.querySelector(".cols"), h = document.querySelector(".wheel"); c.scrollTop = 0; h.scrollIntoView({ block: "center" }); document.querySelector(".hub").click(); }); await wait(1000); await T.shot(k + "-turning"); await wait(4300);
-    ok("Accept is in view", await T.js(() => { const b = document.querySelector("[data-k$='/wheel/accept']"), r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })); await T.shot(k); await T.js(() => document.querySelector(".wheel").scrollIntoView({ block: "center" })); landed("lands", await see(T));
+    ok("no sideways scrolling after it", await T.js(() => { const c = document.querySelector(".cols"); return c.scrollWidth <= c.clientWidth; })); ok("what was drawn is in view", await T.js(() => { const b = document.querySelector(".drawn .offer"), r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + 10)); })); await T.shot(k); await T.js(() => document.querySelector(".wheel").scrollIntoView({ block: "center" })); landed("lands", await see(T));
   });
 }
 if (part === "calm") {

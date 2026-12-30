@@ -29,7 +29,8 @@ async function wheelSpin(name, w) {
   if (wheels.spin[name] === s) delete wheels.spin[name];
   wheelRedraw();
   for (const n of document.querySelectorAll(".drawn")) { // in a small panel the answer can be below the edge
-    const box = n.closest(".cols"), low = n.dataset.of === name && box ? n.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom : 0; if (low > 0) box.scrollTop += low / (n.currentCSSZoom || 1);
+    const box = n.closest(".cols"); if (n.dataset.of !== name || !box) continue;
+    const a = n.getBoundingClientRect(), b = box.getBoundingClientRect(), low = Math.min(a.bottom - b.bottom, a.top - b.top); if (low > 0) box.scrollTop += low / (n.currentCSSZoom || 1);
   }
 }
 // The spin to show now, if there is one. Other categories in the meantime end it.
