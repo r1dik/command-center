@@ -1279,12 +1279,13 @@ func (a *App) osrsTick(o osrsOrder) error {
 	})
 }
 
-// osrsWheelDo spins, or answers what the wheel drew.
-func (a *App) osrsWheelDo(account, do string, pick func(int) int) error {
+// osrsWheelDo spins, or answers what the wheel drew. After a spin it also returns the category, for the
+// wheel on the page to stop at.
+func (a *App) osrsWheelDo(account, do string, pick func(int) int) (drew string, err error) {
 	if pick == nil {
 		pick = rand.IntN
 	}
-	return a.changeOSRS(func(p *osrsPlan) error {
+	err = a.changeOSRS(func(p *osrsPlan) error {
 		acc := p.find(account)
 		if acc == nil || acc.Wheel == nil {
 			return errors.New("that account has no wheel")
@@ -1303,7 +1304,7 @@ func (a *App) osrsWheelDo(account, do string, pick func(int) int) error {
 					in = append(in, x)
 				}
 			}
-			h.Offer = &osrsChore{Category: c}
+			drew, h.Offer = c, &osrsChore{Category: c}
 			if len(in) > 0 {
 				x := in[pick(len(in))]
 				h.Offer = &x
@@ -1341,6 +1342,7 @@ func (a *App) osrsWheelDo(account, do string, pick func(int) int) error {
 		}
 		return nil
 	})
+	return drew, err
 }
 
 // osrsImport takes a goals file. Accounts in it replace those with the same name, and others stay.
