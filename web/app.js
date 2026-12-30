@@ -127,23 +127,26 @@ const MAKE = {
   },
   // Small while idle. When a game starts, or a page is opened by hand, the page takes the whole
   // dashboard and the header carries the stats and the music. A page that isn't up yet stays small.
+  // With pagesByHand a starting game changes nothing, and a page opened by hand stays until it's closed.
   game(p, body) {
-    let open = null, auto = false, was = {}, shown = "", starting = "";
-    const go = (name, a) => { open = name; auto = a; if (state) update(state); };
+    let open = null, auto = false, was = {}, shown = "", starting = "", gone = 0;
+    const go = (name, a) => { open = name; auto = a; gone = 0; if (state) update(state); };
     const start = async x => {
       if (starting) return; starting = x.name; go(x.name, false);
       try { await post("/api/start-app/" + encodeURIComponent(x.name)); const now = state.games.find(y => y.name === x.name); if (now) now.ready = true; } catch (e) { toast(e.message); }
       starting = ""; update(state);
     };
     const update = st => {
-      const games = st.games || [];
+      const games = st.games || [], hand = !!layout.pagesByHand;
       for (const g of games) {
-        if (g.running && !was[g.name]) { open = g.name; auto = true; }
-        if (!g.running && was[g.name] && auto && open === g.name) open = games.find(x => x.running)?.name ?? null;
+        if (g.running && !was[g.name] && !hand) { open = g.name; auto = true; }
+        if (!g.running && was[g.name] && auto && open === g.name) open = !hand && games.find(x => x.running)?.name || null;
         was[g.name] = g.running;
       }
+      // By hand, a page that isn't there is forgotten after two minutes, or it would open by itself whenever its app starts.
+      if (!hand || !open || starting || games.find(x => x.name === open)?.ready) gone = 0; else { gone ||= st.time; if (auto || st.time - gone > 120000) { open = null; gone = 0; } }
       const g = games.find(x => x.name === open), full = !!g?.ready && !g.window; if (!g) open = null;
-      const key = JSON.stringify(full ? [g.name, g.url] : [games.map(x => [x.name, x.window]), g?.window ? "" : g?.name, g?.canStart, starting]);
+      const key = JSON.stringify(full ? [g.name, g.url] : [games.map(x => [x.name, x.window]), g?.window ? "" : g?.name, g?.canStart, starting, hand]);
       body.parentNode?.classList.toggle("playing", full); document.body.classList.toggle("game-open", full);
       if (key !== shown) {
         shown = key; showVolume(false); $("#grid").scrollTop = 0;
@@ -151,7 +154,7 @@ const MAKE = {
         else {
           const box = el("div", "launch");
           for (const x of games) { const b = el("button", "", "Open " + x.name); b.onclick = () => x.window ? popOut(x) : !state.games.find(y => y.name === x.name)?.ready && state.games.find(y => y.name === x.name)?.canStart ? start(x) : go(x.name, false); box.append(b); }
-          box.append(el("p", "hint", starting ? `Starting ${starting}. It opens here when it's ready.` : g && !g.window ? g.canStart ? `The ${g.name} app isn't open. Press Open ${g.name} to start it.` : `The ${g.name} page isn't answering at ${g.url}. Start its app yourself this once; after that the button can.` : games.length ? "Game pages open by themselves when the game starts." : "Add games in Settings")); body.replaceChildren(box);
+          box.append(el("p", "hint", starting ? `Starting ${starting}. It opens here when it's ready.` : g && !g.window ? g.canStart ? `The ${g.name} app isn't open. Press Open ${g.name} to start it.` : `The ${g.name} page isn't answering at ${g.url}. Start its app yourself this once; after that the button can.` : games.length ? hand ? "Game pages open only when you press a button." : "Game pages open by themselves when the game starts." : "Add games in Settings")); body.replaceChildren(box);
         }
       }
       if (full) openTile("", false);
@@ -789,7 +792,7 @@ $("#open-settings").onclick = attempt(async () => {
   if (!sounds.length) $("#muted div").append(el("p", "hint", "Programs show up here once they've made a sound."));
   colorForm(s); tileForm(); coreForm(s); clearForm(s.clear); setupList(state?.setup); lookSetup(); far.bad = ""; farAsk();
   if (!F.backgroundFrom.value) F.backgroundFrom.value = "wallpaper";
-  for (const k of ["startup", "keepOffGPU", "keepOffVCache"]) F[k].checked = s[k];
+  for (const k of ["startup", "keepOffGPU", "keepOffVCache", "openPages"]) F[k].checked = s[k];
   F.games.value = (s.games || []).map(x => `${x.name} | ${x.exes.join(", ")} | ${x.url}${x.options ? " | " + x.options : ""}`).join("\n"); F.agentToken.value = ""; F.agentToken.placeholder = s.hasToken ? "Saved. Leave empty to keep it" : "";
   F.trackerKey.value = ""; F.trackerKey.placeholder = s.hasTrackerKey ? "Saved. Leave empty to keep it" : "";
   F.services.value = (s.services || []).map(x => `${x.name} | ${x.url}`).join("\n"); $("#form-error").textContent = ""; solids.blur = s.solidBlur; solids.clear = s.solidClear; previewWall();
@@ -799,7 +802,7 @@ $("#save").onclick = async () => {
   const s = { services: F.services.value.split("\n").filter(l => l.trim()).map(l => { const i = l.indexOf("|"); return { name: l.slice(0, i < 0 ? l.length : i).trim(), url: i < 0 ? "" : l.slice(i + 1).trim() }; }) };
   s.games = F.games.value.split("\n").filter(l => l.trim()).map(l => { const [name = "", exes = "", ...u] = l.split("|"); return { name: name.trim(), exes: exes.split(",").map(x => x.trim()).filter(Boolean), url: (u[0] || "").trim(), options: u.slice(1).join(" ").trim() }; });
   for (const k of ["gameMode", "lhmUrl", "sniffer", "agentUrl", "agentToken", "trackerUrl", "trackerKey", "background", "backgroundFrom", "osrsFolder"]) s[k] = F[k].value.trim();
-  for (const k of ["startup", "keepOffGPU", "keepOffVCache"]) s[k] = F[k].checked;
+  for (const k of ["startup", "keepOffGPU", "keepOffVCache", "openPages"]) s[k] = F[k].checked;
   const box = $("#colors");
   if (!box.hidden) { s.colors = { screen: $("[data-screen-pick]", box).value, normal: $("[data-normal]", box).value, games: {} }; for (const g of box.querySelectorAll("[data-game]")) s.colors.games[g.dataset.game] = g.value; }
   s.alwaysMuted = [...document.querySelectorAll("#muted input:checked")].map(i => ({ id: i.value }));

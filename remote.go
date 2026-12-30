@@ -55,7 +55,7 @@ var anthropic = []netip.Prefix{netip.MustParsePrefix("160.79.104.0/21"), netip.M
 var remoteTools = map[string]bool{
 	"get_status": true, "get_history": true, "list_panels": true, "set_panel": true, "remove_panel": true, "undo": true,
 	"set_tile": true, "set_accent": true, "set_background": true, "set_always_muted": true, "set_game_colors": true,
-	"set_service": true, "remove_service": true, "set_game": true, "remove_game": true, "set_game_mode": true,
+	"set_service": true, "remove_service": true, "set_game": true, "remove_game": true, "set_game_mode": true, "set_game_pages": true,
 	"get_osrs": true, "set_osrs": true,
 }
 

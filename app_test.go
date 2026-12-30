@@ -135,6 +135,52 @@ func TestTools(t *testing.T) {
 	}
 }
 
+func TestGamePages(t *testing.T) {
+	a, s := testApp(t)
+	h := map[string]string{"Cookie": cookieName + "=" + a.cfg.UIToken, "Origin": s.URL}
+	is := func(when string, hand bool) {
+		t.Helper()
+		word := map[bool]string{false: "auto", true: "hand"}[hand]
+		st, err := a.callTool("get_status", nil)
+		saved, _ := loadConfig()
+		_, set := do(t, "GET", s.URL+"/api/settings", "", h)
+		if err != nil || a.layoutLocked().PagesByHand != hand || saved.PagesByHand != hand || !strings.Contains(st, `"gamePages": "`+word+`"`) || !strings.Contains(set, fmt.Sprintf(`"openPages":%v`, !hand)) {
+			t.Error(when, "should say", word)
+		}
+	}
+	is("a new or older setup", false)
+	save := func(change func(map[string]any)) {
+		t.Helper()
+		var v map[string]any
+		_, b := do(t, "GET", s.URL+"/api/settings", "", h)
+		json.Unmarshal([]byte(b), &v)
+		delete(v, "cores")
+		v["games"] = []obj{{"name": "Some game", "exes": []string{"some.exe"}, "url": "https://example.com/map"}}
+		change(v)
+		body, _ := json.Marshal(v)
+		if st, b := do(t, "POST", s.URL+"/api/settings", string(body), h); st != 200 {
+			t.Fatal(st, b)
+		}
+	}
+	save(func(v map[string]any) { v["openPages"] = false })
+	is("Settings", true)
+	if g := a.config().Games; len(g) != 1 || len(g[0].Exes) != 1 { // colors, cores and the rest go by the program
+		t.Error("the game lost its program:", g)
+	}
+	save(func(v map[string]any) { delete(v, "openPages") })
+	is("a save that doesn't mention it", true)
+	if _, err := a.callTool("set_game_pages", json.RawMessage(`{"mode":"auto"}`)); err != nil {
+		t.Error(err)
+	}
+	is("Claude", false)
+	for _, bad := range []string{`{}`, `{"mode":"off"}`} {
+		if _, err := a.callTool("set_game_pages", json.RawMessage(bad)); err == nil {
+			t.Error("took", bad)
+		}
+	}
+	is("a refused call", false)
+}
+
 func TestBridge(t *testing.T) {
 	_, s := testApp(t)
 	in := `{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}

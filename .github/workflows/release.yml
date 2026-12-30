@@ -1,4 +1,4 @@
-name: Check wheel
+name: Check game pages
 on:
   push:
     branches: [bound-check]
@@ -15,9 +15,9 @@ jobs:
           gh repo clone $env:GITHUB_REPOSITORY . -- --quiet
           git checkout --quiet $env:GITHUB_SHA
           go vet .
-          go test -run "^(TestOSRS.*|TestTools|TestAccess)$" .
+          go test .
   look:
-    strategy: { fail-fast: false, matrix: { part: [spin, sizes, calm] } }
+    strategy: { fail-fast: false, matrix: { part: [auto, hand, looks] } }
     runs-on: windows-latest
     timeout-minutes: 10
     env: { GOTOOLCHAIN: local, GH_TOKEN: "${{ github.token }}" }
@@ -27,4 +27,4 @@ jobs:
           gh repo clone $env:GITHUB_REPOSITORY . -- --quiet
           git checkout --quiet $env:GITHUB_SHA
           go build -o new.exe .
-          node tmpci/wheel.mjs ${{ matrix.part }}
+          node tmpci/pages.mjs ${{ matrix.part }}
