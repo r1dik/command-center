@@ -242,3 +242,9 @@ body.game-open:not(.arranging) #setup-note{display:none}
 #slow ul{scrollbar-width:thin;scrollbar-color:var(--line) transparent}#slow li{padding:7px 0}#slow .who{min-width:0}#slow .who b{display:block;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#slow .who span{display:block;color:var(--dim);font-size:14px;line-height:1.2}
 #slow .num{text-align:right}#slow .busy .num:nth-of-type(1){color:var(--s2)}#slow li button{position:static;opacity:1;justify-self:end}
 #slow .ask{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;padding:2px 0 6px}#slow .ask p{flex-basis:100%;margin:0;color:var(--dim);font-size:15px;line-height:1.3}
+/* Claude from anywhere */
+#far-about{margin-top:0}#far .far-note{color:var(--s2);margin:0 0 14px;line-height:1.4}#far a{color:var(--accent)}
+.far-steps{margin:0 0 14px;padding-left:22px}.far-steps li{margin-bottom:16px;line-height:1.4;display:list-item;border:0;min-height:0;padding:0 0 0 4px}.far-steps li button{position:static;opacity:1}.far-steps .hint{display:block;margin:6px 0 0}
+.copy{display:flex;gap:8px;margin-top:8px}.copy output{flex:1;min-width:0;overflow-wrap:anywhere;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:7px 10px;font:15px/1.4 Consolas,ui-monospace,monospace;user-select:all}.copy .big-code{font-size:24px;letter-spacing:.1em}.copy button{flex:none;min-width:84px}
+.far-links{list-style:none;margin:0 0 14px;padding:0}.far-links li{display:flex;align-items:center;gap:12px;padding:10px 0}.far-links div{flex:1;min-width:0}.far-links b{display:block;font-weight:400}.far-links span{display:block;color:var(--dim);font-size:14px}.far-links button{position:static;opacity:1}
+.far-acts{display:flex;gap:10px;margin-bottom:14px}

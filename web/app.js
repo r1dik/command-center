@@ -809,7 +809,7 @@ $("#open-settings").onclick = attempt(async () => {
   const quiet = s.alwaysMuted || [], sounds = [...quiet, ...(state?.mixer || []).filter(c => c.id && c.id !== "system" && !quiet.some(q => q.id === c.id))].sort((a, b) => a.name.localeCompare(b.name));
   $("#muted div").replaceChildren(...sounds.map(c => { const l = el("label", "check"), i = el("input"); i.type = "checkbox"; i.value = c.id; i.checked = quiet.some(q => q.id === c.id); l.append(i, " " + c.name); return l; }));
   if (!sounds.length) $("#muted div").append(el("p", "hint", "Programs show up here once they've made a sound."));
-  colorForm(s); tileForm(); coreForm(s); clearForm(s.clear); setupList(state?.setup); lookSetup();
+  colorForm(s); tileForm(); coreForm(s); clearForm(s.clear); setupList(state?.setup); lookSetup(); far.bad = ""; farAsk();
   if (!F.backgroundFrom.value) F.backgroundFrom.value = "wallpaper";
   for (const k of ["startup", "keepOffGPU", "keepOffVCache"]) F[k].checked = s[k];
   F.games.value = (s.games || []).map(x => `${x.name} | ${x.exes.join(", ")} | ${x.url}${x.options ? " | " + x.options : ""}`).join("\n"); F.agentToken.value = ""; F.agentToken.placeholder = s.hasToken ? "Saved. Leave empty to keep it" : "";
@@ -835,6 +835,53 @@ $("#save").onclick = async () => {
 form.onsubmit = e => { if (e.submitter?.value !== "cancel") { e.preventDefault(); $("#save").click(); } };
 $("#connect").onclick = async () => { const n = $("#form-error"); try { await post("/api/connect-claude"); n.textContent = ""; $("#settings").close(); toast("Connected. Quit and reopen the Claude app to finish."); } catch (e) { n.textContent = e.message; } };
 $("#quit").onclick = attempt(async () => { await post("/api/quit"); window.close(); });
+
+// ---- Claude from anywhere ----
+// Everything here works at once; Save settings has nothing to do with it.
+const far = { v: null, timer: 0, busy: "", bad: "" };
+const farAsk = async () => { try { const r = await fetch("/api/remote"); if (r.ok && !far.busy) { far.v = await r.json(); farShow(); } } catch { } };
+const since = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : new Date(t).toLocaleDateString([], { month: "long", day: "numeric" }); };
+async function farDo(what, busy, id) {
+  far.busy = busy; far.bad = ""; farShow();
+  try { far.v = await post("/api/remote/" + what, { id }); } catch (e) { far.bad = e.message; }
+  far.busy = ""; if (far.bad) { const r = await fetch("/api/remote").catch(() => null); if (r?.ok) far.v = await r.json(); } farShow();
+}
+function farCopy(label, text, big) {
+  const row = el("div", "copy"), t = el("output", big ? "big-code" : "", text), b = el("button", "", "Copy"); b.type = "button"; b.dataset.k = "copy " + label; b.setAttribute("aria-label", "Copy the " + label);
+  b.onclick = async () => { try { await navigator.clipboard.writeText(text); b.textContent = "Copied"; } catch { getSelection().selectAllChildren(t); b.textContent = "Press Ctrl+C"; } setTimeout(() => b.textContent = "Copy", 2000); };
+  row.append(t, b); return row;
+}
+function farShow() {
+  const box = $("#far"), v = far.v; if (!v) return;
+  const left = Math.max(0, Math.ceil((v.codeBy - Date.now()) / 60000)), sig = JSON.stringify([v, left, far.busy, far.bad, v.links.map(l => since(l.used || l.made))]);
+  if (sig === far.sig) return; far.sig = sig; // nothing moves, and nothing is read out again, unless it changed
+  const key = document.activeElement?.closest("#far") ? document.activeElement.dataset.k : null, up = v.state !== "off", out = [];
+  const button = (text, run, cls) => { const b = el("button", cls, text); b.type = "button"; b.dataset.k = text; b.disabled = !!far.busy; b.onclick = run; return b; };
+  const say = (t, cls = "hint") => { const p = el("p", cls, t); out.push(p); return p; };
+  if (v.note) { const p = say(v.note, "far-note"); if (v.help) { const l = el("a", "", "Open Tailscale's page"); l.href = v.help; l.target = "_blank"; l.rel = "noreferrer"; p.append(" ", l); } }
+  if (far.bad) say(far.bad, "far-note");
+  if (far.busy) say(far.busy);
+  else if (v.state === "opening") say("Opening the address. The first time, this can take a few minutes. You can close Settings meanwhile.");
+  if (up && v.state === "on" && v.code) {
+    const ol = el("ol", "far-steps"), step = (t, ...more) => { const li = el("li", "", t); li.append(...more); ol.append(li); };
+    step("In Claude, open Customize, then Connectors, and press Add custom connector. Call it Command Center and paste this address:", farCopy("address", v.url));
+    step("Press Connect there, and type this code on the page that opens:", farCopy("code", v.code, true), el("span", "hint", `Works once, for ${left} more ${left === 1 ? "minute" : "minutes"}. Don't share it.`));
+    out.push(ol);
+  }
+  if (v.links.length) {
+    const ul = el("ul", "far-links");
+    v.links.forEach((l, i) => { const li = el("li"), d = el("div"); d.append(el("b", "", v.links.length > 1 ? `Claude ${i + 1}` : "Claude is connected"), el("span", "", `Added ${since(l.made)}${l.used ? `, last used ${since(l.used)}` : ""}${l.tool ? ` (${l.tool})` : ""}`));
+      const b = button("Disconnect", () => farDo("disconnect", "Disconnecting", l.id)); b.dataset.k += l.id; li.append(d, b); ul.append(li); });
+    out.push(ul);
+  }
+  const acts = el("div", "far-acts");
+  if (up) { if (v.state === "on") acts.append(button(v.code ? "New code" : "Add Claude", () => farDo("pair", "Making a code"))); acts.append(button("Turn off", () => farDo("off", "Turning it off"))); }
+  else { acts.append(button("Turn on", () => farDo("on", "Asking Tailscale for an address"), "primary")); if (v.on) acts.append(button("Turn off", () => farDo("off", "Turning it off"))); }
+  out.push(acts);
+  if (up && v.links.length) say("Turning it off shuts everyone out until you turn it on again. Disconnect ends one connection for good.");
+  box.replaceChildren(...out); if (key) [...box.querySelectorAll("[data-k]")].find(n => n.dataset.k === key)?.focus();
+}
+setInterval(() => { if ($("#settings").open && !$("#page-claude").hidden && !document.hidden && !far.busy && !String(getSelection()) && (far.v?.state === "opening" || far.v?.code || Date.now() - far.timer > 15000)) { far.timer = Date.now(); farAsk(); } }, 2000);
 
 // ---- live data ----
 const time = () => new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });

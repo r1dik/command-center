@@ -126,6 +126,7 @@ func (a *App) handler(port int) http.Handler {
 		}
 		return nil, errors.New("unknown request")
 	})
+	a.remoteRoutes(ui, post)
 	post("/api/layout", a.postLayout)
 	post("/api/tiles", a.postTiles)
 	post("/api/tiles-seen", func(*http.Request) (any, error) { return nil, a.tilesSeen() })

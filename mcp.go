@@ -401,6 +401,10 @@ func (a *App) handleMCP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unauthorized", 401)
 		return
 	}
+	a.serveRPC(w, r, a.answer)
+}
+
+func (a *App) serveRPC(w http.ResponseWriter, r *http.Request, answer func(rpcReq) rpcResp) {
 	if r.Method != "POST" {
 		w.Header().Set("Allow", "POST")
 		http.Error(w, "POST only", 405)
@@ -417,7 +421,7 @@ func (a *App) handleMCP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(202)
 		return
 	}
-	json.NewEncoder(w).Encode(a.answer(q))
+	json.NewEncoder(w).Encode(answer(q))
 }
 
 func (a *App) answer(q rpcReq) rpcResp {

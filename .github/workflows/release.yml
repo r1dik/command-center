@@ -1,4 +1,4 @@
-name: Check tiles
+name: Check remote
 on:
   push:
     branches: [bound-check]
@@ -7,7 +7,7 @@ permissions:
 jobs:
   go:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     env: { GOTOOLCHAIN: local, GH_TOKEN: "${{ github.token }}" }
     defaults: { run: { shell: pwsh } }
     steps:
@@ -15,15 +15,29 @@ jobs:
           gh repo clone $env:GITHUB_REPOSITORY . -- --quiet
           git checkout --quiet $env:GITHUB_SHA
           go vet .
-          go test -v -run "^(TestTile.*|TestTools|TestAccess|TestUpgrade|TestFitBlank|TestOSRS.*)$" .
-  look:
+          $env:OUTSIDE = "1"
+          go test -v -run "Remote|TestTools|TestAccess|TestBridge|TestConnectClaude|TestZZ" .
+  tailscale:
     runs-on: windows-latest
-    timeout-minutes: 10
-    env: { GOTOOLCHAIN: local, GH_TOKEN: "${{ github.token }}" }
+    timeout-minutes: 15
+    env: { GH_TOKEN: "${{ github.token }}" }
     defaults: { run: { shell: pwsh } }
     steps:
       - run: |
           gh repo clone $env:GITHUB_REPOSITORY . -- --quiet
           git checkout --quiet $env:GITHUB_SHA
-          go build -o new.exe .
-          node tmpci/shot.mjs
+          go test -c -o cc.test.exe .
+          # Tailscale's own installer, from Tailscale
+          Invoke-WebRequest https://pkgs.tailscale.com/stable/tailscale-setup-latest-amd64.msi -OutFile ts.msi
+          $s = Get-AuthenticodeSignature ts.msi; "$($s.Status) $($s.SignerCertificate.Subject)"
+          if ($s.Status -ne "Valid" -or $s.SignerCertificate.Subject -notmatch "Tailscale Inc") { throw "not Tailscale's" }
+          Start-Process msiexec -ArgumentList "/i ts.msi /quiet /norestart TS_NOLAUNCH=1" -Wait
+          Start-Sleep 5
+          $ts = "C:\Program Files\Tailscale\tailscale.exe"; & $ts version
+          $env:REALTS = "out"; .\cc.test.exe "-test.v" "-test.run" "ZZReal"
+          cd tmpci\control; go mod tidy 2>$null; go build -o control.exe .
+          $c = Start-Process .\control.exe -PassThru -RedirectStandardOutput url.txt; Start-Sleep 3; $u = (Get-Content url.txt)[0]; $u
+          & $ts up "--login-server=$u" --hostname=test-pc --accept-dns=false --unattended --timeout=40s
+          & $ts status; cd ..\..
+          $env:REALTS = "in"; .\cc.test.exe "-test.v" "-test.run" "ZZReal"; $code = $LASTEXITCODE
+          Stop-Process $c; exit $code
