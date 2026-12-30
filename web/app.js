@@ -489,30 +489,6 @@ function osrsLists(a) {
   }
   return s;
 }
-function osrsWheel(a) {
-  const w = a.wheel; if (!w) return;
-  const s = osrsSection("Current task", w.active?.group), act = (label, what, cls) => { const b = el("button", cls, label); b.dataset.k = a.name + "/wheel/" + what; b.onclick = attempt(async () => { b.disabled = true; try { await post("/api/osrs/wheel/" + what, { account: a.name }); } finally { b.disabled = false; } }); return b; };
-  if (w.active) {
-    s.append(el("b", "task", w.active.title)); if (w.active.note) s.append(el("p", "hint", w.active.note));
-    (w.active.parts || []).forEach((p, i) => s.append(osrsCheck(a, "wheel", i, p)));
-  } else s.append(el("p", "hint", "Nothing yet. Spin the wheel."));
-  const chips = el("div", "cats"), o = w.offer; for (const c of w.categories) { const n = el("span", "chip", c); if (c === (o?.category || w.wanted)) n.classList.add("on"); chips.append(n); }
-  s.append(chips); const row = el("div", "acts-row");
-  if (o) {
-    s.append(el("p", "offer", o.title ? `${o.category}: ${o.title}` : `${o.category}: no task waiting. Accept, and Claude writes one the next time you ask.`));
-    if (o.title && o.note) s.append(el("p", "hint", o.note));
-    if (o.title && w.active) s.append(el("p", "hint", `Accepting puts ${w.active.title} back in the pool.`));
-    row.append(act("Accept", "accept", "primary"), act("Veto", "veto"));
-  } else {
-    if (w.wanted) s.append(el("p", "offer", `Waiting for a ${w.wanted} task. Ask Claude for it.`));
-    const b = act("Spin", "spin"), go = b.onclick; // a short run past the categories first
-    b.onclick = async () => { b.disabled = true; if (!matchMedia("(prefers-reduced-motion:reduce)").matches) for (let i = 0; i < 12; i++) { [...chips.children].forEach((c, j) => c.classList.toggle("on", j === i % chips.children.length)); await new Promise(r => setTimeout(r, 60 + i * 8)); } go(); };
-    row.append(b); if (w.wanted) row.append(act("Cancel", "veto")); if (w.active) row.append(act("Finish task", "finish"));
-  }
-  s.append(row);
-  if (w.pool?.length) s.append(osrsFold(a.name + "//pool", [el("span", "dim", `${w.pool.length} waiting in the pool`)], () => { const box = el("div", "parts"); for (const c of w.pool) { const r = el("div", "tick"); r.append(el("span", "", c.title), el("small", "", c.category)); box.append(r); } return box; }));
-  return s;
-}
 function osrsPick(a) {
   if (!a.pick) return; const s = osrsSection("Can't choose?"), out = el("p", "offer"), hint = el("p", "hint"), b = el("button", "", "Pick something for me"), from = () => a.goals.filter(g => !g.done);
   const show = () => { const g = from().find(x => x.id === osrs.pick[a.name]); out.hidden = hint.hidden = !g; if (g) { out.textContent = g.title; hint.textContent = [g.group, g.note].filter(Boolean).join(": "); b.textContent = "Something else"; } };
@@ -565,11 +541,13 @@ MAKE.osrs = (p, body, live) => {
     }
     nums.hidden = !!a.missing; NUMS.forEach(([, f], i) => { if (!a.missing) set(dds[i], String(f(a))); }); dds[3].parentNode.title = a.weekFrom ? "Counted since " + onDay(a.weekFrom) : "";
     const s = a.session; set(now, a.missing ? osrs.now.note || "No export for this account yet. Log in once with the plugin on." : [a.kind && a.kind[0].toUpperCase() + a.kind.slice(1), !a.live ? "Last played " + ago(a.seen) : !s?.skill ? "Playing now" : s.rate ? `${s.skill} ${s.level}, ${gp(s.rate)} XP an hour${s.eta ? `, ${lasts(s.eta)} to ${s.level + 1}` : ""}` : `Training ${s.skill}`, a.live && s?.gained ? gp(s.gained) + " XP since logging in" : "", a.slayer && "Slayer: " + a.slayer].filter(Boolean).join("   ·   ")); now.classList.toggle("on-now", a.live);
-    const { seen, session, today, week, live: l, bankSeen, ...rest } = a, key = JSON.stringify(rest); if (key === was) return; was = key;
+    const { seen, session, today, week, live: l, bankSeen, ...rest } = a, turning = a.wheel && wheelNow(a.name, a.wheel), key = JSON.stringify([rest, turning && (turning.start || 1)]); if (key === was) return; was = key;
     const at = main.scrollTop, k = main.contains(document.activeElement) && document.activeElement.dataset.k;
     flow.replaceChildren(...[osrsWheel, osrsGoals, osrsPick, osrsWishes, osrsNear, osrsBank, osrsLists].map(f => f(a)).filter(Boolean));
     if (!a.goals.length && !a.wheel && !a.wishes) flow.append(el("p", "hint", "No goals yet. Load a goals file in Settings, under Games, or ask Claude to set some."));
-    main.scrollTop = at; if (k) [...main.querySelectorAll("[data-k]")].find(n => n.dataset.k === k)?.focus();
+    main.scrollTop = at; if (!k) return;
+    let to = [...main.querySelectorAll("[data-k]")].find(n => n.dataset.k === k); if (k.includes("/wheel/")) { to ||= $(".hub", main); if (to?.ariaDisabled && !turning) to = $(".offer", main); } // to what the wheel drew
+    to?.focus({ preventScroll: true });
   };
   live.osrs = draw; draw(); let n = 0; return () => { osrsButton(); if (++n % 15 === 0) draw(); }; // for the "min ago"
 };

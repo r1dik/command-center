@@ -108,10 +108,15 @@ func TestOSRS(t *testing.T) {
 	last := func(n int) int { return n - 1 }
 	wheel := func(do string) *osrsWheel {
 		t.Helper()
-		if err := a.osrsWheelDo("Tester", do, last); err != nil {
+		drew, err := a.osrsWheelDo("Tester", do, last)
+		if err != nil {
 			t.Fatal(do, err)
 		}
-		return a.osrs.plan.find("Tester").Wheel
+		w := a.osrs.plan.find("Tester").Wheel
+		if do == "spin" && (w.Offer == nil || drew != w.Offer.Category) || do != "spin" && drew != "" {
+			t.Errorf("%s: the page is told %q, drawn was %+v", do, drew, w.Offer) // or the wheel stops somewhere else
+		}
+		return w
 	}
 	if w := wheel("spin"); w.Offer == nil || w.Offer.Title != "New" || w.Active.Title != "Old" {
 		t.Errorf("%+v", w)

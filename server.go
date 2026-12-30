@@ -60,6 +60,7 @@ func (a *App) handler(port int) http.Handler {
 	file("/{$}", "index.html", "text/html; charset=utf-8")
 	file("/app.js", "app.js", "text/javascript; charset=utf-8")
 	file("/tiles.js", "tiles.js", "text/javascript; charset=utf-8")
+	file("/wheel.js", "wheel.js", "text/javascript; charset=utf-8")
 	file("/icon.png", "icon.png", "image/png")
 	file("/style.css", "style.css", "text/css; charset=utf-8")
 	ui.HandleFunc("GET /panel/{id}", a.servePanel)
@@ -142,7 +143,8 @@ func (a *App) handler(port int) http.Handler {
 		if json.NewDecoder(r.Body).Decode(&in) != nil {
 			return nil, errors.New("couldn't read that")
 		}
-		return nil, a.osrsWheelDo(in.Account, r.PathValue("do"), nil)
+		drew, err := a.osrsWheelDo(in.Account, r.PathValue("do"), nil)
+		return map[string]string{"category": drew}, err
 	})
 	post("/api/osrs/import", func(r *http.Request) (any, error) {
 		b, err := io.ReadAll(r.Body)
