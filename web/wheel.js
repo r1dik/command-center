@@ -37,9 +37,8 @@ function wheelNow(name, w) { const s = wheels.spin[name]; if (s && s.cats !== w.
 
 function wheelDraw(name, w, says) {
   const cats = w.categories, n = cats.length, step = 360 / n, s = wheelNow(name, w), at = s?.start ? s.to : s ? s.from : wheelAt(name, w), hit = !s && (w.offer?.category || w.wanted) ? wheelUnder(at, n) : -1;
-  const box = el("div", "wheel"), disc = el("div", "disc"), face = svg("svg", { viewBox: "-100 -100 200 200", role: "img", "aria-label": "Wheel with " + cats.join(", ") }), pin = el("i", "pin"), hub = el("button", "hub", "Spin");
+  const box = el("div", "wheel"), disc = el("div", "disc" + (n > 9 ? " many" : "")), face = svg("svg", { viewBox: "-100 -100 200 200", role: "img", "aria-label": "Wheel with " + cats.join(", ") }), pin = el("i", "pin"), hub = el("button", "hub", "Spin");
   const on = (deg, r) => `${(r * Math.cos(deg * Math.PI / 180)).toFixed(2)} ${(r * Math.sin(deg * Math.PI / 180)).toFixed(2)}`;
-  disc.style.setProperty("--lines", n > 9 ? 1 : 2);
   cats.forEach((c, i) => {
     const a = (i - .5) * step, k = i === hit ? "on" : n % 2 && i === n - 1 ? "c" : i % 2 ? "b" : "a", t = el("span", i === hit ? "on" : "", c); t.style.setProperty("--turn", i * step + "deg"); t.setAttribute("aria-hidden", "true");
     face.append(svg("path", { class: k, d: `M0 0L${on(a, 97)}A97 97 0 0 1 ${on(a + step, 97)}Z` })); disc.append(t);
