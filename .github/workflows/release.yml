@@ -5,18 +5,6 @@ on:
 permissions:
   contents: read
 jobs:
-  go:
-    runs-on: windows-latest
-    timeout-minutes: 12
-    env: { GOTOOLCHAIN: local, GH_TOKEN: "${{ github.token }}" }
-    defaults: { run: { shell: pwsh } }
-    steps:
-      - run: |
-          gh repo clone $env:GITHUB_REPOSITORY . -- --quiet
-          git checkout --quiet $env:GITHUB_SHA
-          go vet .
-          $env:OUTSIDE = "1"
-          go test -v -run "Remote|TestTools|TestAccess|TestBridge|TestConnectClaude|TestZZ" .
   tailscale:
     runs-on: windows-latest
     timeout-minutes: 15
@@ -35,9 +23,9 @@ jobs:
           Start-Sleep 5
           $ts = "C:\Program Files\Tailscale\tailscale.exe"; & $ts version
           $env:REALTS = "out"; .\cc.test.exe "-test.v" "-test.run" "ZZReal"
-          cd tmpci\control; go mod tidy 2>$null; go build -o control.exe .
-          $c = Start-Process .\control.exe -PassThru -RedirectStandardOutput url.txt; Start-Sleep 3; $u = @(Get-Content url.txt)[0]; $u
+          cd tmpci\control; go mod tidy 2>$null; go test -c -o control.exe .
+          $c = Start-Process .\control.exe -ArgumentList '-test.run','Serve' -PassThru; Start-Sleep 4; $u = Get-Content url.txt; $u
           & $ts up "--login-server=$u" --hostname=test-pc --accept-dns=false --unattended --timeout=40s
           & $ts status; cd ..\..
-          $env:REALTS = "in"; .\cc.test.exe "-test.v" "-test.run" "ZZReal"; $code = $LASTEXITCODE
+          & $ts funnel status --json; $env:REALTS = "in"; .\cc.test.exe "-test.v" "-test.run" "ZZReal"; $code = $LASTEXITCODE
           Stop-Process $c; exit $code

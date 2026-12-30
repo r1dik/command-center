@@ -79,6 +79,8 @@ func tailscaleHost(ctx context.Context) (string, error) {
 	switch {
 	case st.BackendState == "NeedsLogin" || st.BackendState == "NoState":
 		return "", &tailscaleError{"Tailscale isn't signed in on this PC. Sign in, then try again.", ""}
+	case st.BackendState == "Starting":
+		return "", &tailscaleError{"Tailscale is still starting on this PC. Try again in a minute.", ""}
 	case st.BackendState != "Running":
 		return "", &tailscaleError{"Tailscale is off on this PC. Connect it, then try again.", ""}
 	case !hostRe.MatchString(host):

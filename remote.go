@@ -299,7 +299,7 @@ func (a *App) remoteQuit(updating bool) {
 	d.mu.Lock()
 	s := d.saved
 	d.mu.Unlock()
-	if s.On && !updating {
+	if s.On && !updating && !a.demo {
 		ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 		defer cancel()
 		funnelOff(ctx, s.Host, s.Port, s.Target)
