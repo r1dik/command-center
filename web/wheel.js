@@ -21,7 +21,7 @@ async function wheelSpin(name, w) {
     const { category } = await post("/api/osrs/wheel/spin", { account: name }), n = w.categories.length;
     const places = w.categories.flatMap((c, i) => c === category ? [i] : []);
     if (wheels.spin[name] === s && places.length) {
-      const i = places[Math.floor(Math.random() * places.length)], off = (Math.random() - .5) * .6; // not always the exact middle
+      const i = places[Math.floor(Math.random() * places.length)], off = (Math.random() - .5) * Math.min(.6, n / 12); // not always the exact middle
       const turn = ((-(i + off) * 360 / n - s.from) % 360 + 360) % 360; s.to = s.from + 4 * 360 + turn; wheels.at[name] = s.to % 360;
       if (!matchMedia("(prefers-reduced-motion:reduce)").matches) { s.start = performance.now(); wheelRedraw(); await new Promise(r => setTimeout(r, SPIN_MS)); }
     }
