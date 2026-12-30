@@ -36,7 +36,7 @@ jobs:
           $ts = "C:\Program Files\Tailscale\tailscale.exe"; & $ts version
           $env:REALTS = "out"; .\cc.test.exe "-test.v" "-test.run" "ZZReal"
           cd tmpci\control; go mod tidy 2>$null; go build -o control.exe .
-          $c = Start-Process .\control.exe -PassThru -RedirectStandardOutput url.txt; Start-Sleep 3; $u = (Get-Content url.txt)[0]; $u
+          $c = Start-Process .\control.exe -PassThru -RedirectStandardOutput url.txt; Start-Sleep 3; $u = @(Get-Content url.txt)[0]; $u
           & $ts up "--login-server=$u" --hostname=test-pc --accept-dns=false --unattended --timeout=40s
           & $ts status; cd ..\..
           $env:REALTS = "in"; .\cc.test.exe "-test.v" "-test.run" "ZZReal"; $code = $LASTEXITCODE

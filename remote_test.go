@@ -90,7 +90,7 @@ func remoteApp(t *testing.T) (*App, func() fakeState, func(fakeState)) {
 	t.Setenv("FAKE_TAILSCALE", file)
 	oldPath, oldFor, oldEvery, oldDNS, oldRetry := tailscalePath, checkFor, checkEvery, publicDNS, remoteRetry
 	tailscalePath = func() string { return os.Args[0] }
-	checkFor, checkEvery, publicDNS, remoteRetry = 0, time.Millisecond, "127.0.0.1:1", 20*time.Millisecond // nothing outside is asked
+	checkFor, checkEvery, publicDNS, remoteRetry = 0, time.Millisecond, "nowhere", 20*time.Millisecond // nothing outside is asked
 	t.Cleanup(func() {
 		a.remoteShut()
 		a.remote.doing.Lock() // nothing left running
@@ -248,6 +248,15 @@ func TestRemoteRefuses(t *testing.T) {
 		if r.StatusCode == 401 && !strings.Contains(r.Header.Get("WWW-Authenticate"), `resource_metadata="https://`+testHost+`/.well-known/oauth-protected-resource/mcp"`) {
 			t.Errorf("%s: Claude isn't told where to sign in: %v", c.name, r.Header)
 		}
+	}
+	if a.remoteView().Note != notListed { // a right key from elsewhere was among them
+		t.Error("Settings doesn't tell")
+	}
+	if call(t, s, k.Access, "ping", nil); a.remoteView().Note != "" {
+		t.Error("still told after Claude got through")
+	}
+	if ask(t, s, fromStranger, "GET", "/mcp", "", nil); a.remoteView().Note != "" {
+		t.Error("a passer-by is worth a note")
 	}
 	// The window's own port keeps its own key.
 	if st, _ := do(t, "POST", fmt.Sprintf("http://127.0.0.1:%d/mcp", a.cfg.Port), ping, good); st != 401 {

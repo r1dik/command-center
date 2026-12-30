@@ -108,8 +108,7 @@ type remoteDoor struct {
 	codeBy time.Time
 	tries  int
 	codes  map[string]*signIn
-	check  string // a path only the test from outside asks for
-	seen   bool
+	check  string    // a path only the test from outside asks for
 	kept   time.Time // when Used was last written to disk
 }
 
@@ -175,7 +174,7 @@ func (a *App) remoteOn(ctx context.Context) error {
 	check := newKey()
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.state, d.note, d.help, d.check, d.seen = "opening", "", "", check, false
+	d.state, d.note, d.help, d.check = "opening", "", "", check
 	go a.remoteCheck(d.srv, host, port, check)
 	return nil
 }
@@ -611,6 +610,7 @@ func (a *App) remoteHandler() http.Handler {
 	strangers, known := make(chan struct{}, 6), make(chan struct{}, 12)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if !fromAnthropic(r) {
+			d.turnedAway(r)
 			http.Error(w, "forbidden", 403)
 			return
 		}
@@ -639,6 +639,19 @@ func (a *App) remoteHandler() http.Handler {
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		mux.ServeHTTP(w, r)
 	})
+}
+
+const notListed = "Something with Claude's name or key came from an address that isn't on Anthropic's list, so it was refused. If Claude can't connect, Command Center may need an update."
+
+// turnedAway tells Settings if it may have been Claude that was refused, in case Anthropic starts using
+// other addresses. Everyone else who looks around isn't worth a word.
+func (d *remoteDoor) turnedAway(r *http.Request) {
+	known := d.admit(r) != ""
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if known || d.code != "" && strings.Contains(strings.ToLower(r.UserAgent()), "claude") {
+		d.note = notListed
+	}
 }
 
 func (d *remoteDoor) address() string {
@@ -915,7 +928,7 @@ func (d *remoteDoor) used(id, tool string) {
 			}
 		}
 	}
-	if d.note == unchecked { // it got here
+	if d.note == unchecked || d.note == notListed { // it got here
 		d.note = ""
 	}
 	if time.Since(d.kept) > 10*time.Minute {

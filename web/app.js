@@ -881,7 +881,7 @@ function farShow() {
   if (up && v.links.length) say("Turning it off shuts everyone out until you turn it on again. Disconnect ends one connection for good.");
   box.replaceChildren(...out); if (key) [...box.querySelectorAll("[data-k]")].find(n => n.dataset.k === key)?.focus();
 }
-setInterval(() => { if ($("#settings").open && !$("#page-claude").hidden && !document.hidden && !far.busy && !String(getSelection()) && (far.v?.state === "opening" || far.v?.code || Date.now() - far.timer > 15000)) { far.timer = Date.now(); farAsk(); } }, 2000);
+setInterval(() => { if ($("#settings").open && !$("#page-claude").hidden && !document.hidden && !far.busy && !String(getSelection()) && (far.v?.state === "opening" || far.v?.code || Date.now() - far.timer > 4000)) { far.timer = Date.now(); farAsk(); } }, 2000);
 
 // ---- live data ----
 const time = () => new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
