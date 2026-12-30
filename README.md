@@ -7,7 +7,7 @@ It's written in Go with no third-party packages. The window is Microsoft Edge in
 ## Install
 
 1. Download `CommandCenter.exe` from the latest release, put it in a folder it can stay in, and open it. Windows may warn that it isn't signed.
-2. To let Claude change the dashboard, choose **Settings > This app > Connect Claude**, then quit and reopen the Claude desktop app.
+2. To let Claude change the dashboard, choose **Settings > Claude > Connect Claude**, then quit and reopen the Claude desktop app. To use it from Claude on the web or your phone, see below.
 
 ### Server helper (optional)
 
@@ -15,6 +15,19 @@ It's written in Go with no third-party packages. The window is Microsoft Edge in
 2. Copy the address and key it shows into **Settings > Server** on the PC. The key travels unencrypted, so keep this on your home network or a VPN such as Tailscale.
 3. For AMP game servers, type `amp` in the helper window and log in. Use a separate AMP user without two-factor sign-in. The password is encrypted by Windows and stays on the server.
 4. To start the helper with Windows, put a shortcut to it in the folder that opens from Win+R, `shell:startup`.
+
+### Claude from anywhere (optional)
+
+Claude on the web, on your phone and in other apps runs on Anthropic's computers, so it can't reach a PC at home by itself. This gives it a way in through [Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel). It's off until you turn it on, and it needs Tailscale on the PC.
+
+1. In **Settings > Claude**, press **Turn on**. The first time, Tailscale may ask you to allow it on a page of its own, and the address can take a few minutes to work.
+2. In Claude, open **Customize > Connectors**, press **Add custom connector** and paste the address shown.
+3. Press **Connect** there and type the code from the Settings page.
+
+- **Who gets in:** only someone with a code from that page. It works once, for ten minutes, and there's no password. The connection can only go to claude.ai, and apart from the sign-in page nothing answers requests from outside [Anthropic's own addresses](https://platform.claude.com/docs/en/api/ip-addresses).
+- **What it can do:** see what's on the dashboard, and change panels, tiles, watched services, games, colors, the background, always muted programs and Old School RuneScape goals. It can't create, set up or start game servers; that stays with Claude on the PC. The dashboard's own page isn't reachable this way.
+- **Shutting it:** **Disconnect** ends one connection for good, **Turn off** shuts everyone out until you turn it on again. A connection that isn't used for 60 days ends by itself. It only works while Command Center is open.
+- The address contains your PC's name in Tailscale, and like every https address it appears in public certificate lists.
 
 ## Good to know
 
@@ -36,7 +49,7 @@ It's written in Go with no third-party packages. The window is Microsoft Edge in
 - **What's slowing me down:** **Programs** at the top lists what uses the most processor and memory, also while a game page is open. It reads the list Task Manager uses, only while it's open. **Close** says what you could lose and waits for a second press. Then it does what the X on the program's window does. If the program stays open, you can end it by force. The running game, games in Settings, anti-cheat software, parts of Windows and Command Center itself have no such button.
 - **CPU temperature and case fans:** Windows can't read these without a driver. Command Center picks them up from LibreHardwareMonitor if its remote web server is on.
 - **What Claude can do:** change panels, fold them into tiles, change watched services and games, set Old School RuneScape goals, and create, set up and start AMP servers. It can't stop, restart or delete a server, restart containers or accept a game's license, and it can't close programs or change what the setup check finds.
-- **Your data:** settings are stored in `%APPDATA%\CommandCenter`. Nothing is sent anywhere except to the addresses you add, to GitHub to check for updates, and to the OSRS Wiki for item prices if a goal or upgrade needs one. The Wiki is asked for the whole price list, so nothing about your accounts goes there.
+- **Your data:** settings are stored in `%APPDATA%\CommandCenter`. Nothing is sent anywhere except to the addresses you add, to GitHub to check for updates, to Claude if you connect it, and to the OSRS Wiki for item prices if a goal or upgrade needs one. The Wiki is asked for the whole price list, so nothing about your accounts goes there. When you turn on Claude from anywhere, it looks up its new address with Cloudflare's 1.1.1.1 to check that it works from outside.
 
 ## Build
 

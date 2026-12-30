@@ -57,6 +57,7 @@
       <button type="button" role="tab" id="tab-background" aria-controls="page-background">Background</button>
       <button type="button" role="tab" id="tab-sound" aria-controls="page-sound">Sound</button>
       <button type="button" role="tab" id="tab-server" aria-controls="page-server">Server</button>
+      <button type="button" role="tab" id="tab-claude" aria-controls="page-claude">Claude</button>
       <button type="button" role="tab" id="tab-app" aria-controls="page-app">This app</button>
     </div>
     <div id="pages">
@@ -122,6 +123,13 @@
         <textarea name="services" rows="6" spellcheck="false" aria-labelledby="services-title"></textarea>
         <p class="hint">One per line: Name | http://address:port</p>
       </section>
+      <section role="tabpanel" id="page-claude" aria-labelledby="tab-claude">
+        <h3>In the Claude app on this PC</h3>
+        <div class="do"><button type="button" id="connect">Connect Claude</button><p class="hint">Adds this app to the Claude desktop app, so Claude can change your panels.</p></div>
+        <h3>In Claude anywhere else</h3>
+        <p class="hint" id="far-about">Lets Claude on the web, your phone and in Claude Duet use this dashboard. It needs Tailscale on this PC. Nobody gets in without a code from this page. Claude can change the dashboard, but not your game servers.</p>
+        <div id="far" aria-live="polite"></div>
+      </section>
       <section role="tabpanel" id="page-app" aria-labelledby="tab-app">
         <h3>Starting up</h3>
         <label class="check"><input type="checkbox" name="startup"> Start with Windows</label>
@@ -132,9 +140,8 @@
         <label class="row">CPU temperature source <input name="lhmUrl" spellcheck="false"></label>
         <p class="hint">Needs LibreHardwareMonitor running with its remote web server on.</p>
         <label class="row">SpaceSniffer location <input name="sniffer" spellcheck="false" placeholder="Found by itself"></label>
-        <h3>Updates and Claude</h3>
+        <h3>Updates</h3>
         <div class="do"><button type="button" id="check">Check for updates</button><p class="hint" id="checked" role="status"></p></div>
-        <div class="do"><button type="button" id="connect">Connect Claude</button><p class="hint">Adds this app to the Claude desktop app, so Claude can change your panels.</p></div>
       </section>
     </div>
     <footer>

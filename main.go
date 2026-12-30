@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	version     = "0.8.0"
+	version     = "0.9.0"
 	windowTitle = "Command Center"
 )
 
@@ -107,6 +107,7 @@ func runDashboard(mode string) error {
 		go app.wallpaperLoop()
 		go colorLoop(app)
 		go app.clearLoop()
+		go app.remoteLoop()
 		defer app.mover.putBack(true)
 	}
 	if window {
@@ -127,6 +128,7 @@ func runDashboard(mode string) error {
 		closeWindows()
 	}
 	app.mover.putBack(true)
+	app.remoteQuit(app.respawn.Load())
 	if app.respawn.Load() {
 		exe, err := os.Executable()
 		if err != nil {
