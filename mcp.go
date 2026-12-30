@@ -66,7 +66,7 @@ func baseTools() []obj {
 			"description": "Every panel on the dashboard with its position. A panel with a tile's id under in is folded into that tile, and its position is on the tile's own 24 by 12 grid; a tile with in \"-\" isn't in use. Call this before changing the layout."},
 		{"name": "set_panel", "annotations": rw,
 			"description": "Add a panel, or change one by using its id; fields left out keep their value. The dashboard updates at once. The page is a 24-column, 12-row grid on an ultrawide. " +
-				"Types: stat (first metric large with a trend line, the rest listed), chart (1-3 metrics that share a unit, over time), meters (bars for percent metrics; 'disk.*' matches a group), services, containers, amp (AMP game servers), media (what's playing, with a large cover and controls; best at 8x5 or more), mixer (volume sliders per program; the user moves them), upnext (new episodes and titles partway through, from their media tracker; both suit wide strips 3 rows tall), osrs (Old School RuneScape accounts, best at 12x8 or more; see get_osrs), clock, note (text), game (opens a game's companion page over the left 14 columns and any blank space to the right of them, while that game runs), web (url in a frame; sites that forbid framing, such as YouTube, stay blank), " +
+				"Types: stat (first metric large with a trend line, the rest listed), chart (1-3 metrics that share a unit, over time), meters (bars for percent metrics; 'disk.*' matches a group), services, containers, amp (AMP game servers), media (what's playing, with a large cover and controls; best at 8x5 or more), mixer (volume sliders per program; the user moves them), upnext (new episodes and titles partway through, from their media tracker; both suit wide strips 3 rows tall), osrs (Old School RuneScape accounts, best at 12x8 or more; see get_osrs), clock, note (text), game (buttons for the games' companion pages; an open page takes the whole dashboard, see set_game_pages), web (url in a frame; sites that forbid framing, such as YouTube, stay blank), " +
 				"custom (your own html, with inline style and script). A custom panel runs in a sandbox with no network or storage. Define window.onStats = (state) => {...} to receive the get_status data on every update. To fold panels into one tile, use set_tile. CSS variables: --bg --ink --dim --line --accent --good --bad.",
 			"inputSchema": schema(obj{
 				"id":      str("Lowercase id, e.g. gpu-fans"),
@@ -94,11 +94,13 @@ func baseTools() []obj {
 		{"name": "set_service", "annotations": rw, "description": "Watch a service, or change the address of one already watched. Only checks that it answers.",
 			"inputSchema": schema(obj{"name": str("Name to show"), "url": str("http://host:port or tcp://host:port")}, "name", "url")},
 		{"name": "remove_service", "annotations": rm, "description": "Stop watching a service.", "inputSchema": schema(obj{"name": str("Service name")}, "name")},
-		{"name": "set_game", "annotations": rw, "description": "Add a game to the game panel, or change one by name. Its page opens while one of the programs is running.",
+		{"name": "set_game", "annotations": rw, "description": "Add a game to the game panel, or change one by name. Its page opens while one of the programs is running, unless set_game_pages says hand.",
 			"inputSchema": schema(obj{"name": str("Name to show"), "exes": obj{"type": "array", "items": obj{"type": "string"}, "description": "Program names, e.g. Game.exe. Leave empty for a page that only opens by hand"}, "url": str("Companion page to open; the site must allow framing"), "options": str("For a page on this PC: start options for its app, such as --no-open. The user's Open button starts the app")}, "name", "url")},
 		{"name": "remove_game", "annotations": rm, "description": "Remove a game from the game panel.", "inputSchema": schema(obj{"name": str("Game name")}, "name")},
 		{"name": "set_game_mode", "annotations": rw, "description": "Game mode slows updates. auto turns it on when something is full screen.",
 			"inputSchema": schema(obj{"mode": obj{"type": "string", "enum": []string{"auto", "on", "off"}}}, "mode")},
+		{"name": "set_game_pages", "annotations": rw, "description": "Choose whether companion pages open by themselves, for all games at once. auto opens a game's page over the dashboard when the game starts and closes it when the game ends. hand leaves the dashboard as it is, and pages open only with their Open button. Color profiles and processor cores work either way. gamePages in get_status shows the current choice.",
+			"inputSchema": schema(obj{"mode": obj{"type": "string", "enum": []string{"auto", "hand"}}}, "mode")},
 	}
 }
 
@@ -157,7 +159,11 @@ func (a *App) callTool(name string, args json.RawMessage) (string, error) {
 	case "get_status":
 		a.mu.Lock()
 		defer a.mu.Unlock()
-		return pretty(a.state), nil
+		st := a.state
+		if st.GamePages = "auto"; a.cfg.PagesByHand {
+			st.GamePages = "hand"
+		}
+		return pretty(st), nil
 	case "get_history":
 		a.mu.Lock()
 		defer a.mu.Unlock()
@@ -366,6 +372,14 @@ func (a *App) callTool(name string, args json.RawMessage) (string, error) {
 		})
 	case "set_game_mode":
 		return "Game mode: " + in.Mode, a.changeConfig(func(c *Config) error { return setGameMode(c, in.Mode) })
+	case "set_game_pages":
+		if in.Mode != "auto" && in.Mode != "hand" {
+			return "", errors.New("mode must be auto or hand")
+		}
+		return "Game pages: " + in.Mode, a.changeConfig(func(c *Config) error {
+			c.PagesByHand = in.Mode == "hand"
+			return nil
+		})
 	}
 	return "", errors.New("unknown tool")
 }

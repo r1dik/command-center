@@ -325,13 +325,14 @@ type settings struct {
 	Cores          *coreSettings     `json:"cores,omitempty"`
 	Clear          *clearSettings    `json:"clear,omitempty"`
 	OSRSFolder     *string           `json:"osrsFolder,omitempty"`
+	OpenPages      *bool             `json:"openPages,omitempty"` // by themselves, when a game starts
 }
 
 func (a *App) getSettings(w http.ResponseWriter, r *http.Request) {
 	c := a.config()
 	w.Header().Set("Content-Type", "application/json")
-	cores := a.coreSettings()
-	json.NewEncoder(w).Encode(settings{c.GameMode, c.OffVCache, c.SoftRender, startsWithWindows(), c.LHMURL, c.Sniffer, &c.Colors, colorProfiles(), colorScreens(), c.AgentURL, "", c.AgentToken != "", c.TrackerURL, "", len(c.TrackerKey) > 0, c.Background, c.BackgroundFrom, wallpaperChoices(), c.SolidBlur, c.SolidClear, mutedPrograms(c), c.Services, c.Games, &cores, a.clearSettings(), a.osrsFolderNow()})
+	cores, openPages := a.coreSettings(), !c.PagesByHand
+	json.NewEncoder(w).Encode(settings{c.GameMode, c.OffVCache, c.SoftRender, startsWithWindows(), c.LHMURL, c.Sniffer, &c.Colors, colorProfiles(), colorScreens(), c.AgentURL, "", c.AgentToken != "", c.TrackerURL, "", len(c.TrackerKey) > 0, c.Background, c.BackgroundFrom, wallpaperChoices(), c.SolidBlur, c.SolidClear, mutedPrograms(c), c.Services, c.Games, &cores, a.clearSettings(), a.osrsFolderNow(), &openPages})
 }
 
 func (a *App) postSettings(r *http.Request) (any, error) {
@@ -420,6 +421,9 @@ func (a *App) postSettings(r *http.Request) (any, error) {
 			c.TrackerKey = nil
 		}
 		c.TrackerURL = s.TrackerURL
+		if s.OpenPages != nil {
+			c.PagesByHand = !*s.OpenPages
+		}
 		if s.Clear != nil {
 			return setClear(c, s.Clear)
 		}

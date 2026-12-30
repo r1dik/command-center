@@ -61,6 +61,7 @@ type State struct {
 	ServerNote    string             `json:"serverNote,omitempty"`
 	Agent         string             `json:"agent"` // off, ok, or an error message
 	Games         []GameState        `json:"games"`
+	GamePages     string             `json:"gamePages,omitempty"` // auto or hand, only filled in for Claude
 	Media         *NowPlaying        `json:"media,omitempty"`
 	Wallpaper     *Wallpaper         `json:"wallpaper,omitempty"`
 	WallpaperNote string             `json:"wallpaperNote,omitempty"`
@@ -162,6 +163,8 @@ type Layout struct {
 
 	Tiles      []TileWant `json:"tiles"` // those there are and those that could be
 	OfferTiles bool       `json:"offerTiles,omitempty"`
+
+	PagesByHand bool `json:"pagesByHand,omitempty"`
 }
 
 func (a *App) layoutLocked() Layout {
@@ -171,7 +174,7 @@ func (a *App) layoutLocked() Layout {
 		ps[i].HTML = "" // served separately, from its own sandboxed page
 		ps[i].Spots = nil
 	}
-	return Layout{ps, a.cfg.Accent, a.cfg.Background, a.cfg.SolidBlur, a.cfg.SolidClear, tileChoices(a.cfg.Panels), offerTiles(a.cfg)}
+	return Layout{ps, a.cfg.Accent, a.cfg.Background, a.cfg.SolidBlur, a.cfg.SolidClear, tileChoices(a.cfg.Panels), offerTiles(a.cfg), a.cfg.PagesByHand}
 }
 
 // changePanels runs fn on a copy of the panels, saves the result and keeps an undo step.

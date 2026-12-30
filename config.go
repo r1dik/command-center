@@ -26,7 +26,7 @@ type Service struct {
 	URL  string `json:"url"` // http(s)://host:port or tcp://host:port
 }
 
-// Game is a page the game panel can open. With programs listed, it opens by itself while one is running.
+// Game is a page the game panel can open. With programs listed, it opens by itself while one is running, unless PagesByHand is on.
 type Game struct {
 	Name    string   `json:"name"`
 	Exes    []string `json:"exes"`
@@ -83,6 +83,7 @@ type Config struct {
 	MoveApps       map[string]bool   `json:"moveApps,omitempty"`      // changes to the usual list, by program
 	IgnoredChecks  []string          `json:"ignoredChecks,omitempty"` // see setup.go
 	TilesSeen      bool              `json:"tilesSeen,omitempty"`     // the offer to fold panels was answered
+	PagesByHand    bool              `json:"pagesByHand,omitempty"`   // a game that starts leaves the dashboard as it is
 }
 
 func newToken() string {
