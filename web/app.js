@@ -243,7 +243,7 @@ function render() {
     if (state && !resting(p)) l.update(state);
   }
   for (const [id, l] of live) if (!keep.has(id)) { l.node.remove(); live.delete(id); }
-  placeRoom(); tileOffer(); drawHeads();
+  placeAgain(); tileOffer(); drawHeads();
 }
 // The small bar steps aside while a now playing panel is on screen.
 function aroundPanels() {
