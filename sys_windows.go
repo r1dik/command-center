@@ -356,19 +356,6 @@ func closeWindows() bool {
 	return false
 }
 
-// restartHelper opens the updated helper in a console window of its own and ends this one.
-func restartHelper() {
-	exe, err := os.Executable()
-	if err != nil {
-		return
-	}
-	c := exec.Command(exe, "helper")
-	c.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x10, NoInheritHandles: true}
-	if c.Start() == nil {
-		os.Exit(0)
-	}
-}
-
 func findEdge() string {
 	for _, v := range []string{"ProgramFiles(x86)", "ProgramFiles", "LocalAppData"} {
 		p := filepath.Join(os.Getenv(v), "Microsoft", "Edge", "Application", "msedge.exe")
@@ -445,10 +432,9 @@ func hideWindow(c *exec.Cmd) {
 // ---- Saved passwords: encrypted by Windows, readable only by this user account ----
 
 var (
-	crypt32         = syscall.NewLazyDLL("crypt32.dll")
-	pProtect        = crypt32.NewProc("CryptProtectData")
-	pUnprotect      = crypt32.NewProc("CryptUnprotectData")
-	pSetConsoleMode = kernel32.NewProc("SetConsoleMode")
+	crypt32    = syscall.NewLazyDLL("crypt32.dll")
+	pProtect   = crypt32.NewProc("CryptProtectData")
+	pUnprotect = crypt32.NewProc("CryptUnprotectData")
 )
 
 type blob struct {
@@ -472,16 +458,6 @@ func dpapi(p *syscall.LazyProc, in []byte) ([]byte, error) {
 
 func protect(b []byte) ([]byte, error)   { return dpapi(pProtect, b) }
 func unprotect(b []byte) ([]byte, error) { return dpapi(pUnprotect, b) }
-
-func hideTyping() func() {
-	h := syscall.Handle(os.Stdin.Fd())
-	var mode uint32
-	if syscall.GetConsoleMode(h, &mode) != nil {
-		return func() {}
-	}
-	pSetConsoleMode.Call(uintptr(h), uintptr(mode&^4))
-	return func() { pSetConsoleMode.Call(uintptr(h), uintptr(mode)) }
-}
 
 // ---- Start with Windows ----
 

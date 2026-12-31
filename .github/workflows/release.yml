@@ -36,13 +36,13 @@ jobs:
           $env:CGO_ENABLED = "0"
           $r = "-X main.repo=$env:GITHUB_REPOSITORY"
           go build -trimpath -ldflags "-s -w -H=windowsgui $r" -o CommandCenter.exe .
-          go build -trimpath -ldflags "-s -w $r" -o ServerHelper.exe .
-          $v = (& .\ServerHelper.exe version).Trim()
+          go build -trimpath -ldflags "-s -w -H=windowsgui $r" -o ServerHelper.exe .
+          $v = (& .\ServerHelper.exe version | Out-String).Trim()
           "version $v"
           if ($env:GITHUB_REF_TYPE -eq "tag" -and "v$v" -ne $env:GITHUB_REF_NAME) { throw "tag and version differ" }
       - name: Release
         run: |
-          $tag = "v" + (& .\ServerHelper.exe version).Trim()
+          $tag = "v" + (& .\ServerHelper.exe version | Out-String).Trim()
           $files = "CommandCenter.exe", "ServerHelper.exe"
           gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
           if ($LASTEXITCODE -ne 0) {

@@ -11,10 +11,15 @@ It's written in Go with no third-party packages. The window is Microsoft Edge in
 
 ### Server helper (optional)
 
-1. Run `ServerHelper.exe` on the server. If Windows asks, allow private networks only.
-2. Copy the address and key it shows into **Settings > Server** on the PC. The key travels unencrypted, so keep this on your home network or a VPN such as Tailscale.
-3. For AMP game servers, type `amp` in the helper window and log in. Use a separate AMP user without two-factor sign-in. The password is encrypted by Windows and stays on the server.
-4. To start the helper with Windows, put a shortcut to it in the folder that opens from Win+R, `shell:startup`.
+1. Put `ServerHelper.exe` in a folder on the server where it can stay, and open it. If Windows asks, allow private networks only.
+2. A small window shows its address and key. Copy them into **Settings > Server** on the PC. The key travels unencrypted, so keep this on your home network or a VPN such as Tailscale.
+3. For AMP game servers, press **Add an AMP login** in the same window. Use a separate AMP user without two-factor sign-in. The password is encrypted by Windows and stays on the server.
+
+You can close that window. The helper works in the background, with an icon by the clock, which Windows may keep behind the small arrow there. It starts when you sign in to Windows on the server, and Windows' Task Scheduler brings it back within a minute if it ever closes. Nobody signed in means no helper, the same as with Docker Desktop. To see the address and key again, change the AMP login, or stop or remove the helper, open `ServerHelper.exe` again or press its icon.
+
+It runs in your own account, without administrator rights, because Docker Desktop and the saved AMP password belong to that account. A Windows service would run in another one and could reach neither.
+
+**Coming from a version before 0.10.0**, where the helper was a window you had to leave open: open it on the server if it's closed, then press the update button on the dashboard. The window goes away and the helper carries on by itself, with the same address, key and AMP login. If you made a shortcut to it in the Startup folder, you can delete that.
 
 ### Claude from anywhere (optional)
 
@@ -49,14 +54,14 @@ Claude on the web, on your phone and in other apps runs on Anthropic's computers
 - **What's slowing me down:** **Programs** at the top lists what uses the most processor and memory, also while a game page is open. It reads the list Task Manager uses, only while it's open. **Close** says what you could lose and waits for a second press. Then it does what the X on the program's window does. If the program stays open, you can end it by force. The running game, games in Settings, anti-cheat software, parts of Windows and Command Center itself have no such button.
 - **CPU temperature and case fans:** Windows can't read these without a driver. Command Center picks them up from LibreHardwareMonitor if its remote web server is on.
 - **What Claude can do:** change panels, fold them into tiles, change watched services and games, set Old School RuneScape goals, and create, set up and start AMP servers. It can't stop, restart or delete a server, restart containers or accept a game's license, and it can't close programs or change what the setup check finds.
-- **Your data:** settings are stored in `%APPDATA%\CommandCenter`. Nothing is sent anywhere except to the addresses you add, to GitHub to check for updates, to Claude if you connect it, and to the OSRS Wiki for item prices if a goal or upgrade needs one. The Wiki is asked for the whole price list, so nothing about your accounts goes there. When you turn on Claude from anywhere, it looks up its new address with Cloudflare's 1.1.1.1 to check that it works from outside.
+- **Your data:** settings are stored in `%APPDATA%\CommandCenter`, on the server too, next to a short log of when the helper started and stopped. Nothing is sent anywhere except to the addresses you add, to GitHub to check for updates, to Claude if you connect it, and to the OSRS Wiki for item prices if a goal or upgrade needs one. The Wiki is asked for the whole price list, so nothing about your accounts goes there. When you turn on Claude from anywhere, it looks up its new address with Cloudflare's 1.1.1.1 to check that it works from outside.
 
 ## Build
 
 ```
 go test .
 go build -ldflags "-s -w -H=windowsgui" -o CommandCenter.exe .
-go build -ldflags "-s -w" -o ServerHelper.exe .
+go build -ldflags "-s -w -H=windowsgui" -o ServerHelper.exe .
 ```
 
 Releases are built by the workflow in `.github/workflows` when a release is published or a version tag is pushed. Forks update from their own releases.

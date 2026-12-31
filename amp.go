@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -10,10 +9,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"sync"
-	"time"
 )
 
 // GameServer is one AMP instance, as shown on the dashboard.
@@ -28,8 +25,8 @@ type GameServer struct {
 }
 
 var (
-	errAMPLogin = errors.New("AMP rejected the login. In the helper window, type amp to enter it again")
-	errAMPNone  = errors.New("In the helper window on the server, type amp to add your AMP login")
+	errAMPLogin = errors.New("AMP rejected the login. Open ServerHelper.exe on the server to enter it again")
+	errAMPNone  = errors.New("Open ServerHelper.exe on the server to add your AMP login")
 )
 
 type ampClient struct {
@@ -273,50 +270,3 @@ func (c *ampClient) power(ctx context.Context, id string, stop bool) error {
 	}
 	return errors.New("no such server")
 }
-
-// askForLogin lets the user add or change the AMP login by typing "amp" in the helper window.
-func askForLogin(in *bufio.Reader, amp *ampClient, cfg *agentConfig, path string) {
-	for {
-		line, err := in.ReadString('\n')
-		if err != nil {
-			return
-		}
-		if strings.ToLower(strings.TrimSpace(line)) != "amp" {
-			continue
-		}
-		fmt.Print("AMP username: ")
-		user, err := in.ReadString('\n')
-		if err != nil {
-			return
-		}
-		fmt.Print("AMP password (it won't show as you type): ")
-		restore := hideTyping()
-		pass, err := in.ReadString('\n')
-		restore()
-		fmt.Println()
-		if err != nil {
-			return
-		}
-		user, pass = strings.TrimSpace(user), strings.TrimRight(pass, "\r\n")
-		amp.setLogin(user, pass)
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		list, err := amp.servers(ctx)
-		cancel()
-		if err != nil {
-			fmt.Println("That didn't work:", err)
-			continue
-		}
-		secret, err := protect([]byte(pass))
-		if err == nil {
-			cfg.AMPUser, cfg.AMPPass = user, secret
-			err = writeJSON(path, cfg)
-		}
-		if err != nil {
-			fmt.Println("Connected, but the login couldn't be saved:", err)
-			continue
-		}
-		fmt.Printf("Connected to AMP. Found %d server(s).\n", len(list))
-	}
-}
-
-func helperConfigPath() string { return filepath.Join(dataDir(), "helper.json") }

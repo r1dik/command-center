@@ -12,8 +12,17 @@ var pTCPTable = syscall.NewLazyDLL("iphlpapi.dll").NewProc("GetExtendedTcpTable"
 
 // listeningApp finds the program that answers on one of this PC's ports.
 func listeningApp(port int) string {
+	for _, pid := range listeners(port) {
+		if p := programPath(pid); p != "" {
+			return p
+		}
+	}
+	return ""
+}
+
+func listeners(port int) (out []uint32) {
 	if port == 0 {
-		return ""
+		return nil
 	}
 	for _, t := range []struct{ family, row, port, pid int }{{2, 24, 8, 20}, {23, 56, 20, 52}} { // IPv4, IPv6
 		size := uint32(64 << 10)
@@ -37,13 +46,11 @@ func listeningApp(port int) string {
 				break
 			}
 			if int(binary.BigEndian.Uint16(b[row+t.port:])) == port {
-				if p := programPath(binary.LittleEndian.Uint32(b[row+t.pid:])); p != "" {
-					return p
-				}
+				out = append(out, binary.LittleEndian.Uint32(b[row+t.pid:]))
 			}
 		}
 	}
-	return ""
+	return out
 }
 
 func programPath(pid uint32) string {

@@ -482,6 +482,9 @@ func (a *App) probeOnce(client *http.Client, cfg Config) {
 		var r AgentReport
 		if err := agentCall(client, cfg, "GET", "/report", nil, &r); err != nil {
 			status = err.Error()
+			if errors.Is(err, errHelperSilent) {
+				status = helperSilent(cfg.AgentURL, res)
+			}
 		} else {
 			status = "ok"
 			if r.DockerError != "" {
@@ -505,6 +508,24 @@ func (a *App) probeOnce(client *http.Client, cfg Config) {
 	a.state.Services, a.state.Containers, a.state.Agent = res, containers, status
 	a.state.Servers, a.state.ServerNote, a.helperVersion = servers, note, helperVersion
 	a.mu.Unlock()
+}
+
+var errHelperSilent = errors.New("server helper isn't answering")
+
+// helperSilent says what to do about it. If something else on the same server answers, the server
+// itself is on.
+func helperSilent(agent string, services []ServiceState) string {
+	on := false
+	if h, err := url.Parse(agent); err == nil {
+		for _, s := range services {
+			u, err := url.Parse(s.URL)
+			on = on || s.Up && err == nil && strings.EqualFold(u.Hostname(), h.Hostname())
+		}
+	}
+	if on {
+		return "The server helper isn't answering. Open ServerHelper.exe on the server"
+	}
+	return "The server isn't answering. If it's on, open ServerHelper.exe there"
 }
 
 func probe(client *http.Client, s Service) ServiceState {
@@ -554,7 +575,7 @@ func agentCall(client *http.Client, cfg Config, method, path string, body, out a
 	req.Header.Set("Authorization", "Bearer "+cfg.AgentToken)
 	r, err := client.Do(req)
 	if err != nil {
-		return errors.New("server helper isn't answering")
+		return errHelperSilent
 	}
 	defer r.Body.Close()
 	if r.StatusCode == 401 {
