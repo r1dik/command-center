@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	version     = "0.9.2"
+	version     = "0.10.0"
 	windowTitle = "Command Center"
 )
 
@@ -22,7 +22,7 @@ func main() {
 	if len(os.Args) > 1 {
 		mode = os.Args[1]
 	} else if strings.Contains(strings.ToLower(filepath.Base(os.Args[0])), "helper") {
-		mode = "helper"
+		mode = "helper-open"
 	}
 	var err error
 	switch mode {
@@ -40,11 +40,19 @@ func main() {
 		err = runWatch(os.Args[2])
 	case "mcp":
 		err = runBridge(os.Stdin, os.Stdout)
-	case "helper":
-		if err = runAgent(); err != nil {
-			fmt.Println("The helper stopped:", err)
-			time.Sleep(20 * time.Second) // long enough to read before the window closes
+	case "helper": // what every version starts after an update
+		if err = openHelper(true, false); err != nil {
+			note("%v", err)
 		}
+	case "helper-open":
+		atSignIn := startedAtSignIn()
+		if err = openHelper(atSignIn, atSignIn); err != nil && !atSignIn {
+			alert(err.Error())
+		} else if err != nil {
+			note("%v", err)
+		}
+	case "helper-run":
+		err = runHelper()
 	case "", "serve", "demo", "updated":
 		if err = runDashboard(mode); err != nil {
 			alert(err.Error())

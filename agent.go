@@ -7,11 +7,9 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
-	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -29,14 +27,6 @@ type AgentReport struct {
 	DockerError string       `json:"dockerError,omitempty"`
 	Servers     []GameServer `json:"servers"`
 	AMPError    string       `json:"ampError,omitempty"`
-}
-
-type agentConfig struct {
-	Port    int    `json:"port"`
-	Token   string `json:"token"`
-	AMPURL  string `json:"ampUrl"`
-	AMPUser string `json:"ampUser,omitempty"`
-	AMPPass []byte `json:"ampPass,omitempty"` // encrypted by Windows for this user account
 }
 
 func bearerOK(r *http.Request, token string) bool {
@@ -64,6 +54,7 @@ func docker(ctx context.Context, args ...string) ([]byte, error) {
 	hideWindow(cmd)
 	var errb bytes.Buffer
 	cmd.Stderr = &errb
+	cmd.WaitDelay = time.Second // a program docker started could keep the answer open for good
 	out, err := cmd.Output()
 	if err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
@@ -147,7 +138,7 @@ func agentHandler(token string, src *source, amp *ampClient) http.Handler {
 					http.Error(w, err.Error(), 502)
 					return
 				}
-				fmt.Println(time.Now().Format("15:04:05"), "restarted", name)
+				note("Restarted the container %s", name)
 				w.Write([]byte("{}"))
 				return
 			}
@@ -161,7 +152,7 @@ func agentHandler(token string, src *source, amp *ampClient) http.Handler {
 			http.Error(w, err.Error(), 502)
 			return
 		}
-		fmt.Println(time.Now().Format("15:04:05"), "restarted a game server")
+		note("Restarted or started a game server")
 		w.Write([]byte("{}"))
 	})
 	mux.HandleFunc("POST /amp/{id}/stop", func(w http.ResponseWriter, r *http.Request) {
@@ -171,7 +162,7 @@ func agentHandler(token string, src *source, amp *ampClient) http.Handler {
 			http.Error(w, err.Error(), 502)
 			return
 		}
-		fmt.Println(time.Now().Format("15:04:05"), "stopped a game server")
+		note("Stopped a game server")
 		w.Write([]byte("{}"))
 	})
 	mux.HandleFunc("POST /update", func(w http.ResponseWriter, r *http.Request) {
@@ -191,7 +182,7 @@ func agentHandler(token string, src *source, amp *ampClient) http.Handler {
 			return
 		}
 		w.Write([]byte("{}"))
-		fmt.Println("Updated to", rel.version()+". Restarting.")
+		note("Updated to version %s", rel.version())
 		time.AfterFunc(500*time.Millisecond, restartHelper)
 	})
 	amp.setupRoutes(mux)
@@ -206,42 +197,4 @@ func agentHandler(token string, src *source, amp *ampClient) http.Handler {
 		}
 		mux.ServeHTTP(w, r)
 	})
-}
-
-func runAgent() error {
-	cleanOld()
-	path := helperConfigPath()
-	cfg := agentConfig{Port: 8771, Token: newToken(), AMPURL: "http://127.0.0.1:8080"}
-	if err := readJSON(path, &cfg); errors.Is(err, os.ErrNotExist) {
-		if err := writeJSON(path, cfg); err != nil {
-			return err
-		}
-	} else if err != nil {
-		return err
-	}
-	host, _ := os.Hostname()
-	fmt.Println("Command Center helper is running. Leave this window open.")
-	fmt.Println()
-	fmt.Println("In Command Center on your PC, open Settings, then Server, and enter:")
-	fmt.Printf("  Helper address:  http://%s:%d\n", strings.ToLower(host), cfg.Port)
-	fmt.Printf("  Helper key:      %s\n\n", cfg.Token)
-	amp := newAMP(cfg.AMPURL)
-	if cfg.AMPUser != "" {
-		if pass, err := unprotect(cfg.AMPPass); err == nil {
-			amp.setLogin(cfg.AMPUser, string(pass))
-			fmt.Println("AMP login is saved. To change it, type amp and press Enter.")
-		}
-	} else {
-		fmt.Println("To show your AMP game servers, type amp and press Enter.")
-	}
-	go askForLogin(bufio.NewReader(os.Stdin), amp, &cfg, path)
-	srv := &http.Server{Addr: fmt.Sprintf(":%d", cfg.Port), Handler: agentHandler(cfg.Token, newSource(), amp), ReadHeaderTimeout: 5 * time.Second}
-	var err error
-	for range 20 { // right after an update the old copy may still hold the port
-		if err = srv.ListenAndServe(); err == nil || !strings.Contains(err.Error(), "bind") {
-			break
-		}
-		time.Sleep(500 * time.Millisecond)
-	}
-	return err
 }

@@ -1,4 +1,4 @@
-name: Check game pages
+name: Check helper
 on:
   push:
     branches: [bound-check]
@@ -17,14 +17,14 @@ jobs:
           go vet .
           go test .
   look:
-    strategy: { fail-fast: false, matrix: { part: [auto, hand, looks] } }
+    strategy: { fail-fast: false, matrix: { part: [fresh, move] } }
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 14
     env: { GOTOOLCHAIN: local, GH_TOKEN: "${{ github.token }}" }
-    defaults: { run: { shell: pwsh } }
+    defaults: { run: { shell: powershell } }
     steps:
       - run: |
           gh repo clone $env:GITHUB_REPOSITORY . -- --quiet
           git checkout --quiet $env:GITHUB_SHA
-          go build -o new.exe .
-          node tmpci/pages.mjs ${{ matrix.part }}
+          .\tmpci\build.ps1
+      - run: .\tmpci\${{ matrix.part }}.ps1

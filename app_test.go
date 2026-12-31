@@ -228,6 +228,7 @@ func TestHelper(t *testing.T) {
 		t.Skip("the stand-in for docker is a shell script")
 	}
 	d := t.TempDir()
+	t.Setenv("COMMAND_CENTER_DIR", d)
 	os.WriteFile(d+"/docker", []byte("#!/bin/sh\nif [ \"$1\" = ps ]; then echo '{\"Names\":\"tracker\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"Image\":\"t\"}'; else echo \"$@\" >> "+d+"/log; fi\n"), 0o755)
 	t.Setenv("PATH", d+":"+os.Getenv("PATH"))
 	s := httptest.NewServer(agentHandler("key", newSource(), newAMP("http://127.0.0.1:1")))

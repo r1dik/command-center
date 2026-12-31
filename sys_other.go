@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"os/exec"
+	"time"
 )
 
 // Only used for development and tests off Windows.
@@ -31,11 +32,9 @@ func processNames() []string { return nil }
 
 func protect(b []byte) ([]byte, error)   { return b, nil }
 func unprotect(b []byte) ([]byte, error) { return b, nil }
-func hideTyping() func()                 { return func() {} }
 
 func closeWindows() bool { return true }
 func showWindow() bool   { return false }
-func restartHelper()     {}
 func mediaLoop(*App)     {}
 
 func mixerLoop(*App) {}
@@ -73,6 +72,19 @@ func forgetCores(movedItem, []uint32)       {}
 func startWatch() *exec.Cmd                 { return nil }
 func runWatch(string) error                 { return errors.New("windows only") }
 func dashboardPrograms() []uint32           { return nil }
+
+func bootTime() time.Time           { return time.Time{} }
+func startedAtSignIn() bool         { return false }
+func keepHelper(string) error       { return errors.New("windows only") }
+func forgetHelper() error           { return nil }
+func helperKept(string) string      { return "task" }
+func startHelper(exe string)        { exec.Command(exe, "helper-run").Start() }
+func endHelper(int) error           { return errors.New("windows only") }
+func restartHelper()                {}
+func showTray(*helper)              {}
+func hideTray()                     {}
+func closeHelperPage()              {}
+func showHelperPage(u string) error { fmt.Println(u); return nil }
 
 func ownPID() uint32                    { return 0 }
 func askToClose([]running) (int, error) { return 0, errors.New("windows only") }

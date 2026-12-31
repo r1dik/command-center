@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Server helper</title>
+<meta name="viewport" content="width=device-width">
+<link rel="icon" type="image/png" href="/icon.png">
+<style>
+:root{color-scheme:dark;--bg:#0d0f11;--panel:#15181b;--ink:#efefef;--dim:#9ca3a8;--line:#2a2f33;--accent:#338ced;--good:#0aac23;--warn:#e76624;--bad:#eb6263}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Bahnschrift,"DIN Alternate","Segoe UI",sans-serif}
+main{max-width:620px;margin:0 auto;padding:22px 24px 28px}
+header{display:flex;align-items:center;gap:14px;margin-bottom:16px}header img{width:40px;height:40px}
+h1{font-size:24px;font-weight:400;line-height:1.15;margin:0}#line{margin:2px 0 0;color:var(--dim)}
+section{background:var(--panel);border-radius:6px;padding:14px 18px 16px;margin-top:10px}
+h2{font-size:16px;font-weight:400;color:var(--dim);margin:0 0 8px}p{margin:0 0 10px}p:last-child{margin:0}
+button,input{font:inherit;color:inherit}
+button{background:none;border:1px solid var(--line);border-radius:4px;padding:5px 12px;cursor:pointer;white-space:nowrap}button:hover{border-color:var(--dim)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#08111b}button.sure{border-color:var(--warn);color:var(--warn)}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;align-items:center;gap:8px;margin-top:8px}.row label,.row>span:first-child{flex:0 0 84px;color:var(--dim)}
+input{flex:1;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:5px 10px}
+.do{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.fact{display:flex;gap:10px;align-items:flex-start}.fact+.fact{margin-top:8px}.fact i{width:10px;height:10px;border-radius:50%;margin-top:7px;flex:none;background:var(--dim)}.fact.ok i{background:var(--good)}.fact.bad i{background:var(--warn)}.fact span{min-width:0;overflow-wrap:anywhere}
+.say{color:var(--warn);margin:10px 0 0}.say:empty{display:none}
+summary{cursor:pointer;color:var(--dim)}pre{margin:10px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 Consolas,monospace;color:var(--dim)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header><img src="/icon.png" alt=""><div><h1>Server helper</h1><p id="line" role="status">One moment…</p></div></header>
+<div id="all" hidden>
+<section>
+  <h2>For Command Center on your PC</h2>
+  <p>Enter these there, in Settings &gt; Server. Once is enough.</p>
+  <div class="row"><label for="address">Address</label><input id="address" readonly spellcheck="false"><button data-copy="address">Copy</button></div>
+  <div class="row"><label for="key">Key</label><input id="key" type="password" readonly spellcheck="false" autocomplete="off"><button id="show">Show</button><button data-copy="key">Copy</button></div>
+</section>
+<section>
+  <h2>What it can see here</h2>
+  <div class="fact" id="docker"><i></i><span></span></div>
+  <div class="fact" id="amp"><i></i><span></span></div>
+  <div class="do" id="change-row"><button id="change">Change the AMP login</button></div>
+  <form id="login" hidden>
+    <div class="row"><label for="user">Username</label><input id="user" autocomplete="off" spellcheck="false"></div>
+    <div class="row"><label for="pass">Password</label><input id="pass" type="password" autocomplete="off"></div>
+    <div class="do"><button class="primary" id="save">Log in to AMP</button><button type="button" id="cancel">Cancel</button></div>
+    <p class="say" id="login-say" role="alert"></p>
+  </form>
+</section>
+<section>
+  <h2>Keeping it running</h2>
+  <p id="kept"></p>
+  <p>You can close this window. To see it again, open ServerHelper.exe or press the helper's icon by the clock.</p>
+  <div class="do"><button id="stop">Stop the helper</button><button id="remove">Remove it from this server</button></div>
+  <p class="say" id="stop-say" role="alert"></p>
+</section>
+<section><details><summary>What happened lately</summary><pre id="log"></pre></details></section>
+</div>
+</main>
+<script src="/helper.js"></script>
+</body>
+</html>

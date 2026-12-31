@@ -23,7 +23,7 @@ function tileFacts(p, st) {
   let server = false;
   if (has("services")) { for (const s of st.services || []) if (!s.up) bad.push(`${s.name} is down`); if (st.services?.length) { server = true; good.push(count(st.services.length, "service")); } }
   if (has("containers") || has("amp")) {
-    if (st.agent !== "off" && st.agent !== "ok") bad.push(st.agent[0].toUpperCase() + st.agent.slice(1));
+    if (st.agent !== "off" && st.agent !== "ok") bad.push((st.agent[0].toUpperCase() + st.agent.slice(1)).split(". ")[0]);
     if (has("containers")) { for (const c of st.containers || []) if (c.state !== "running" && !(has("services") && (st.services || []).some(s => !s.up && s.name.toLowerCase() === c.name.toLowerCase()))) bad.push(`${c.name} isn't running`); if (st.containers?.length) { server = true; good.push(count(st.containers.length, "container")); } }
     if (has("amp")) {
       for (const s of st.servers || []) if (s.state === "failed") bad.push(`${s.name} has failed`);
