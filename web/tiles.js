@@ -2,7 +2,7 @@
 // Tiles that stand in for a few panels. A folded tile shows the numbers that matter; pressing it opens
 // its panels over everything but the music player. The panels themselves are the ordinary ones: they
 // only live in the tile's own layer, and rest while it's closed. Loaded before app.js, which calls in here.
-const pop = { open: "", layers: new Map() };
+const pop = { open: "", layers: new Map(), at: 0, spot: null };
 const folded = () => layout.panels.filter(p => p.type === "tile" && !p.in);
 const inTile = id => layout.panels.filter(p => p.in === id);
 // Panels in a closed tile aren't drawn, so they cost nothing.
@@ -35,17 +35,19 @@ function tileFacts(p, st) {
 const count = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
 const short = bad => bad.length > 2 ? `${bad.slice(0, 2).join(", ")} and ${bad.length - 2} more` : bad.join(", ");
 
+const OUT = "M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9", IN = "M9 3v4h4M9 7l4.5-4.5M7 13V9H3M7 9l-4.5 4.5";
 function makeTile(p, body) {
   const face = el("button", "face"), nums = el("span", "tile-nums"), line = el("span", "tile-line"); face.append(nums, line); body.append(face);
-  const corner = svg("svg", { viewBox: "0 0 16 16", class: "corner", "aria-hidden": "true" }); corner.append(svg("path", { d: "M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9" })); face.append(corner);
-  face.onclick = () => openTile(p.id); let was = "";
+  const corner = svg("svg", { viewBox: "0 0 16 16", class: "corner", "aria-hidden": "true" }); const arrows = svg("path", { d: OUT }); corner.append(arrows); face.append(corner);
+  face.onclick = e => toggleTile(p.id, e); let was = "";
   return st => {
-    const f = tileFacts(p, st), key = JSON.stringify(f); if (key === was) return; was = key;
+    const f = tileFacts(p, st), on = pop.open === p.id, key = JSON.stringify([f, on]); if (key === was) return; was = key;
+    body.parentNode?.classList.toggle("opened", on); face.setAttribute("aria-expanded", on); face.title = on ? "Shrink (Esc)" : ""; arrows.setAttribute("d", on ? IN : OUT);
     if (nums.children.length !== f.nums.length) nums.replaceChildren(...f.nums.map(() => { const n = el("span"); n.append(el("small"), el("b"), el("i")); return n; }));
     f.nums.forEach((x, i) => x.forEach((t, k) => set(nums.children[i].children[k], t)));
     const alarm = f.bad.length > 0, text = alarm ? short(f.bad) : f.good; body.parentNode?.classList.toggle("alarm", alarm); line.hidden = !text;
     line.replaceChildren(...alarm ? [warnMark(""), text] : f.good.startsWith("All up") ? [mark(true), text] : [text]); line.title = alarm ? f.bad.join("\n") : "";
-    face.setAttribute("aria-label", `Open ${p.title}. ` + [...f.nums.map(x => x.filter(Boolean).join(" ")), text].join(". "));
+    face.setAttribute("aria-label", `${on ? "Shrink" : "Open"} ${p.title}. ` + [...f.nums.map(x => x.filter(Boolean).join(" ")), text].join(". "));
   };
 }
 
@@ -63,14 +65,33 @@ function placeRoom() {
   if (!on) g.style.scrollbarGutter = ""; else if (bar) g.style.scrollbarGutter = "stable";
   if (on) { put(layer.room, r); layer.layer.style.paddingRight = 20 + bar + "px"; }
   for (const p of layout.panels) if (!p.in) live.get(p.id)?.node.classList.toggle("under", on && (p.row > 12 || hit(p, r))); // nothing shines through
-  aroundPanels();
+  aroundPanels(); placeShrink();
 }
-function openTile(id, focus = true) {
+// The same click opens and shrinks. A double click counts as one.
+function toggleTile(id, e) {
+  const on = pop.open === id, now = performance.now(); if (e?.detail && now - pop.at < 350 && (on || pop.last === id)) return;
+  pop.at = now; pop.last = id; openTile(on ? "" : id, true, e?.detail ? e : null);
+}
+// If the open panels cover the tile, a button to shrink them sits where its arrows were, so a second
+// click works without moving the mouse. If that's on top of something to press, it goes once the mouse leaves it.
+let shrink = null;
+function shrinkButton() { const b = el("button", "shrink"), s = svg("svg", { viewBox: "0 0 16 16", "aria-hidden": "true" }); s.append(svg("path", { d: IN })); b.append(s); b.tabIndex = -1; b.title = "Shrink (Esc)"; b.setAttribute("aria-label", "Shrink"); b.hidden = true; b.onclick = e => toggleTile(pop.open, e); b.onpointerleave = () => placeShrink(); $("#stage").append(b); return b; }
+function placeShrink(e) {
+  shrink ||= shrinkButton();
+  const covered = pop.open && live.get(pop.open)?.node.classList.contains("under"); shrink.hidden = !covered || !pop.spot || innerWidth <= 1100; if (shrink.hidden) return;
+  const s = $("#stage").getBoundingClientRect(); shrink.style.left = pop.spot.x - s.left + "px"; shrink.style.top = pop.spot.y - s.top + "px";
+  const b = shrink.getBoundingClientRect(), over = r => r.left < b.right && b.left < r.right && r.top < b.bottom && b.top < r.bottom;
+  if (e && over({ left: e.clientX, right: e.clientX + .1, top: e.clientY, bottom: e.clientY + .1 })) return;
+  shrink.hidden = b.top < s.top || b.bottom > s.bottom || [...pop.layers.get(pop.open).layer.querySelectorAll("button,input,select,iframe,ul:has(button),.meters:has(button)")].some(n => over(n.getBoundingClientRect()));
+}
+function findSpot(id) { const r = $(".corner", live.get(id)?.node ?? document.createElement("i"))?.getBoundingClientRect(); return r && { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+function openTile(id, focus = true, e = null) {
   const was = pop.open; if (id && !pop.layers.has(id) || id && document.body.classList.contains("game-open") && !arranging) id = ""; if (id === was) return;
-  if (id) { showOSRS(false); $("#grid").scrollTop = 0; } pop.open = id;
+  if (id) { showOSRS(false); pop.spot = findSpot(id); $("#grid").scrollTop = 0; } pop.open = id;
   for (const [k, l] of pop.layers) l.layer.hidden = k !== id;
   placeRoom(); if (!id) $("#tip").hidden = true;
-  if (id) { if (state) for (const p of inTile(id)) live.get(p.id)?.update(state); drawHeads(); if (focus) $("[aria-expanded=true]", pop.layers.get(id).heads)?.focus(); }
+  if (state) for (const t of folded()) live.get(t.id)?.update(state); // their arrows turn round
+  if (id) { if (state) for (const p of inTile(id)) live.get(p.id)?.update(state); drawHeads(); placeShrink(e); if (focus) (live.get(id)?.node.classList.contains("under") ? $("[aria-expanded=true]", pop.layers.get(id).heads) : $(".face", live.get(id)?.node))?.focus(); }
   else if (focus && was) $(".face", live.get(was)?.node)?.focus();
 }
 // One layer for each folded tile, with the other tiles' names on top to change over.
@@ -80,13 +101,13 @@ function tileLayers() {
   for (const p of tiles) {
     let l = pop.layers.get(p.id);
     if (!l) {
-      const layer = el("section", "pop"), room = el("div", "room"), top = el("div", "pop-top"), heads = el("div", "heads"), back = el("button", "back", "Put back on the dashboard"), x = icon("M4 4l8 8M12 4l-8 8", "Close", "pop-x"), inner = el("div", "inner");
-      x.title = "Close (Esc)"; x.onclick = () => openTile(""); back.onclick = attempt(() => unfold(p.id)); back.title = "Unfold this tile, with everything where it was";
+      const layer = el("section", "pop"), room = el("div", "room"), top = el("div", "pop-top"), heads = el("div", "heads"), back = el("button", "back", "Put back on the dashboard"), x = icon(IN, "Shrink", "pop-x"), inner = el("div", "inner");
+      x.title = "Shrink (Esc)"; x.onclick = e => toggleTile(p.id, e); back.onclick = attempt(() => unfold(p.id)); back.title = "Unfold this tile, with everything where it was";
       top.append(heads, back, x); room.append(top, inner); layer.append(room); layer.hidden = true; $("#stage").append(layer); l = { layer, room, heads, inner }; pop.layers.set(p.id, l);
     }
     l.layer.setAttribute("aria-label", p.title);
     const key = JSON.stringify(tiles.map(t => [t.id, t.title])); if (l.key === key) continue; l.key = key;
-    l.heads.replaceChildren(...tiles.map(t => { const b = el("button", "", t.title), on = t.id === p.id; b.dataset.tile = t.id; b.setAttribute("aria-expanded", on); b.title = on ? "Close" : "Open " + t.title; b.onclick = () => openTile(on ? "" : t.id); return b; }));
+    l.heads.replaceChildren(...tiles.map(t => { const b = el("button", "", t.title), on = t.id === p.id; b.dataset.tile = t.id; b.setAttribute("aria-expanded", on); b.title = on ? "Shrink" : "Open " + t.title; b.onclick = e => toggleTile(t.id, e); return b; }));
   }
 }
 const homeOf = p => p.in ? pop.layers.get(p.in)?.inner ?? $("#grid") : $("#grid");
@@ -104,7 +125,8 @@ addEventListener("keydown", e => {
   if (e.key !== "Escape" || !pop.open || $("#settings").open || !$("#slow").hidden || document.body.classList.contains("osrs-open")) return;
   openTile("");
 });
-addEventListener("resize", () => { if (pop.open) placeRoom(); });
+function placeAgain() { placeRoom(); if (pop.open) { pop.spot = findSpot(pop.open); placeShrink(); } }
+addEventListener("resize", () => { if (pop.open) placeAgain(); });
 
 // ---- the offer after the update, and Settings ----
 function tileOffer() {
