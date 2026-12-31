@@ -4,7 +4,7 @@ function ok($what, $good) { if ($good) { "PASS $what" } else { "FAIL $what"; $sc
 Start-Process node "tmpci\standin.mjs" -WindowStyle Hidden
 "0.10.0|C:\b\new.exe" | Set-Content C:\standin.txt -Encoding ascii
 $pw = "Zq9!" + [guid]::NewGuid().ToString("N").Substring(0, 16)
-net user tester $pw /add | Out-Null; net localgroup "Remote Desktop Users" tester /add | Out-Null
+New-LocalUser tester -Password (ConvertTo-SecureString $pw -AsPlainText -Force) -PasswordNeverExpires | Out-Null; Add-LocalGroupMember 'Users' tester; Add-LocalGroupMember 'Remote Desktop Users' tester
 Set-ItemProperty "HKLM:\System\CurrentControlSet\Control\Terminal Server" fDenyTSConnections 0
 Set-ItemProperty "HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp" UserAuthentication 0
 Start-Service TermService -EA 0; Start-Sleep 3

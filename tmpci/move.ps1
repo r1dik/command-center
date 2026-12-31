@@ -5,7 +5,7 @@ $pass = [Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.Get
 @{ port = 8771; token = "his-old-key"; ampUrl = "http://127.0.0.1:8099"; ampUser = "me"; ampPass = [Convert]::ToBase64String($pass) } | ConvertTo-Json | Set-Content "$data\helper.json" -Encoding ascii
 "0.10.0|C:\b\new.exe" | Set-Content C:\standin.txt -Encoding ascii
 "== old window version, updated from the dashboard"
-Start-Process $exe; "old up after $(up '0.9.2')"; ok "old answers" ((report).servers.Count -eq 1); consoles
+Start-Process $exe; "old up after $(up '0.9.2')"; Start-Sleep 4; ok "old answers" ((report).servers.Count -eq 1); consoles
 Invoke-RestMethod -Method Post "http://127.0.0.1:8771/update" -Headers (hdr) | Out-Null
 "new up after $(up '0.10.0' 90)"; ok "moved over" ((report).version -eq '0.10.0'); Start-Sleep 2
 ok "key kept" ((cfg).token -eq 'his-old-key'); ok "AMP login kept" ((report).servers.Count -eq 1); ok "task" (kept); ok "one" ((procs).Count -eq 1)

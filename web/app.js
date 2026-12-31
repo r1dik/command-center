@@ -183,7 +183,7 @@ function warnMark(t) {
   const w = el("span", "warn"), s = svg("svg", { viewBox: "0 0 16 16", "aria-hidden": "true" });
   s.append(svg("path", { d: "M8 2L15 14H1Z M8 6.5V10 M8 12v.2", fill: "none", stroke: "currentColor", "stroke-width": 1.6, "stroke-linejoin": "round", "stroke-linecap": "round" })); w.append(s, t); w.title = t; return w;
 }
-const helperText = st => st.agent === "off" ? "Run the server helper, then add its address and key in Settings" : st.agent === "ok" ? "No containers" : st.agent;
+const helperText = st => st.agent === "off" ? "Open ServerHelper.exe on the server, then add its address and key in Settings" : st.agent === "ok" ? "No containers" : st.agent;
 function frame(body, p, src, sandbox) { const f = el("iframe"); f.title = p.title || p.id; f.setAttribute("sandbox", sandbox); f.referrerPolicy = "no-referrer"; f.src = src; body.append(f); return f; }
 // One click asks, the second does it.
 function confirmButton(label, busy, done, url, players) {

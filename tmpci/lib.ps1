@@ -19,7 +19,7 @@ function cfg { Get-Content "$data\helper.json" -Raw | ConvertFrom-Json }
 function hdr { @{ Authorization = "Bearer $((cfg).token)" } }
 function report { try { Invoke-RestMethod "http://127.0.0.1:8771/report" -Headers (hdr) -TimeoutSec 4 } catch { $null } }
 function up($v, $sec = 40) { $t = Get-Date; while (((Get-Date) - $t).TotalSeconds -lt $sec) { $r = report; if ($r -and (!$v -or $r.version -eq $v)) { return [math]::Round(((Get-Date) - $t).TotalSeconds, 1) }; Start-Sleep -Milliseconds 400 }; return $null }
-function procs { @(Get-CimInstance Win32_Process -Filter "Name like '%Helper%.exe'") }
+function procs { @(Get-CimInstance Win32_Process -Filter "Name like 'ServerHelper%.exe'") }
 function kept { schtasks /query /tn $task 2>$null | Out-Null; $LASTEXITCODE -eq 0 }
 function page { [W]::FindWindow("Chrome_WidgetWin_1", "Server helper") -ne [IntPtr]::Zero }
 function pageUp($sec = 25) { for ($i = 0; $i -lt $sec * 2; $i++) { if (page) { return $true }; Start-Sleep -Milliseconds 500 }; $false }
