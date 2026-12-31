@@ -17,7 +17,7 @@ jobs:
           go vet .
           go test .
   look:
-    strategy: { fail-fast: false, matrix: { part: [fresh, move] } }
+    strategy: { fail-fast: false, matrix: { part: [signin] } }
     runs-on: windows-latest
     timeout-minutes: 14
     env: { GOTOOLCHAIN: local, GH_TOKEN: "${{ github.token }}" }
