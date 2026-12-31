@@ -27,12 +27,14 @@ public class T { [StructLayout(LayoutKind.Sequential)] public struct I { public 
 [StructLayout(LayoutKind.Sequential)] public struct R { public int l,t,r,b; }
 [DllImport("shell32.dll")] static extern int Shell_NotifyIconGetRect(ref I i, out R r);
 [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
+public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(300); mouse_event(2,0,0,0,UIntPtr.Zero); mouse_event(4,0,0,0,UIntPtr.Zero); }
 public static string Rect(IntPtr h) { var i = new I(); i.cb = Marshal.SizeOf(typeof(I)); i.h = h; i.id = 1; R r; int e = Shell_NotifyIconGetRect(ref i, out r); return e + " " + r.l + "," + r.t + "," + r.r + "," + r.b; } }
 "@
 $w = [W]::FindWindow("CommandCenterHelper", [NullString]::Value); $r = [T]::Rect($w); "icon: $r"; ok "icon is there" ($r -like "0 *")
 [W]::PostMessage($w, 0x8001, 0, 0x202) | Out-Null; ok "pressing it opens the page" (pageUp); closePage
 [T]::SetCursorPos(850, 700) | Out-Null; [W]::PostMessage($w, 0x8001, 0, 0x205) | Out-Null; Start-Sleep 2; shot "menu"; ok "menu" ([W]::FindWindow("#32768", [NullString]::Value) -ne [IntPtr]::Zero)
-Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait("{DOWN}{DOWN}{ENTER}"); Start-Sleep 2; shot "ask"; ok "asks before stopping" ([W]::FindWindow("#32770", "Server helper") -ne [IntPtr]::Zero)
-[System.Windows.Forms.SendKeys]::SendWait("%y"); Start-Sleep 3; ok "stopped from the icon" (@(procs).Count -eq 0 -and !(kept))
+[T]::Click(825, 685); Start-Sleep 2; shot "ask"; ok "asks before stopping" ([W]::FindWindow("#32770", "Server helper") -ne [IntPtr]::Zero)
+$d = [W]::FindWindow("#32770", "Server helper"); [W]::PostMessage($d, 0x111, [IntPtr]6, 0) | Out-Null; Start-Sleep 3; ok "stopped from the icon" (@(procs).Count -eq 0 -and !(kept))
 logtail
 "FAILED: $bad"; exit $bad

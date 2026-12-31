@@ -523,7 +523,7 @@ func helperSilent(agent string, services []ServiceState) string {
 		}
 	}
 	if on {
-		return "The server helper isn't running. Open ServerHelper.exe on the server"
+		return "The server helper isn't answering. Open ServerHelper.exe on the server"
 	}
 	return "The server isn't answering. If it's on, open ServerHelper.exe there"
 }

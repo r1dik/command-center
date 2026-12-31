@@ -165,7 +165,7 @@ func TestHelperLog(t *testing.T) {
 
 func TestHelperSilent(t *testing.T) {
 	up := []ServiceState{{Name: "AMP", URL: "http://My-Server:8080", Up: true}}
-	if s := helperSilent("http://my-server:8771", up); !strings.Contains(s, "helper isn't running") {
+	if s := helperSilent("http://my-server:8771", up); !strings.Contains(s, "helper isn't answering") {
 		t.Error(s)
 	}
 	up[0].Up = false
