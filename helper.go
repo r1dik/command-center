@@ -310,11 +310,13 @@ func openHelper(quietly, atSignIn bool) error {
 				break
 			}
 			if time.Since(began) > 25*time.Second {
-				msg := "The server helper didn't start."
-				if last := lastLines(1); len(last) == 1 && strings.Contains(last[0], "Couldn't start") {
-					msg += " " + last[0][strings.Index(last[0], "Couldn't"):] + "."
+				msg := "The server helper didn't start"
+				if last := lastLines(1); len(last) == 1 {
+					if _, why, ok := strings.Cut(last[0], "Couldn't start"); ok {
+						msg += why
+					}
 				}
-				return errors.New(msg)
+				return errors.New(msg + ".")
 			}
 		}
 	}

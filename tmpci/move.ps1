@@ -19,5 +19,20 @@ $lnk2 = "$env:USERPROFILE\Desktop\Helper.lnk"; Copy-Item $lnk $lnk2; Start-Proce
 schtasks /delete /tn $task /f | Out-Null; Stop-Process -Id @(procs)[0].ProcessId -Force; mkdir C:\old2 | Out-Null; Copy-Item C:\b\old.exe C:\old2\ServerHelper.exe; Start-Process C:\old2\ServerHelper.exe; "old up $(up '0.9.2')"
 mkdir C:\dl | Out-Null; Copy-Item C:\b\new.exe "C:\dl\ServerHelper (1).exe"; Start-Process "C:\dl\ServerHelper (1).exe"; "new up $(up '0.10.0')"
 ok "took over" ((report).version -eq '0.10.0'); Start-Sleep 2; ok "one" (@(procs).Count -eq 1); procs | ForEach-Object CommandLine; ok "page" (pageUp)
+"== icon"
+closePage
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public class T { [StructLayout(LayoutKind.Sequential)] public struct I { public int cb; public IntPtr h; public uint id; public Guid g; }
+[StructLayout(LayoutKind.Sequential)] public struct R { public int l,t,r,b; }
+[DllImport("shell32.dll")] static extern int Shell_NotifyIconGetRect(ref I i, out R r);
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+public static string Rect(IntPtr h) { var i = new I(); i.cb = Marshal.SizeOf(typeof(I)); i.h = h; i.id = 1; R r; int e = Shell_NotifyIconGetRect(ref i, out r); return e + " " + r.l + "," + r.t + "," + r.r + "," + r.b; } }
+"@
+$w = [W]::FindWindow("CommandCenterHelper", $null); $r = [T]::Rect($w); "icon: $r"; ok "icon is there" ($r -like "0 *")
+[W]::PostMessage($w, 0x8001, 0, 0x202) | Out-Null; ok "pressing it opens the page" (pageUp); closePage
+[T]::SetCursorPos(850, 700) | Out-Null; [W]::PostMessage($w, 0x8001, 0, 0x205) | Out-Null; Start-Sleep 2; shot "menu"; ok "menu" ([W]::FindWindow("#32768", $null) -ne [IntPtr]::Zero)
+Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait("{DOWN}{DOWN}{ENTER}"); Start-Sleep 2; shot "ask"; ok "asks before stopping" ([W]::FindWindow("#32770", "Server helper") -ne [IntPtr]::Zero)
+[System.Windows.Forms.SendKeys]::SendWait("%y"); Start-Sleep 3; ok "stopped from the icon" (@(procs).Count -eq 0 -and !(kept))
 logtail
 "FAILED: $bad"; exit $bad
