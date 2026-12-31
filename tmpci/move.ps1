@@ -29,9 +29,9 @@ public class T { [StructLayout(LayoutKind.Sequential)] public struct I { public 
 [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
 public static string Rect(IntPtr h) { var i = new I(); i.cb = Marshal.SizeOf(typeof(I)); i.h = h; i.id = 1; R r; int e = Shell_NotifyIconGetRect(ref i, out r); return e + " " + r.l + "," + r.t + "," + r.r + "," + r.b; } }
 "@
-$w = [W]::FindWindow("CommandCenterHelper", $null); $r = [T]::Rect($w); "icon: $r"; ok "icon is there" ($r -like "0 *")
+$w = [W]::FindWindow("CommandCenterHelper", [NullString]::Value); $r = [T]::Rect($w); "icon: $r"; ok "icon is there" ($r -like "0 *")
 [W]::PostMessage($w, 0x8001, 0, 0x202) | Out-Null; ok "pressing it opens the page" (pageUp); closePage
-[T]::SetCursorPos(850, 700) | Out-Null; [W]::PostMessage($w, 0x8001, 0, 0x205) | Out-Null; Start-Sleep 2; shot "menu"; ok "menu" ([W]::FindWindow("#32768", $null) -ne [IntPtr]::Zero)
+[T]::SetCursorPos(850, 700) | Out-Null; [W]::PostMessage($w, 0x8001, 0, 0x205) | Out-Null; Start-Sleep 2; shot "menu"; ok "menu" ([W]::FindWindow("#32768", [NullString]::Value) -ne [IntPtr]::Zero)
 Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait("{DOWN}{DOWN}{ENTER}"); Start-Sleep 2; shot "ask"; ok "asks before stopping" ([W]::FindWindow("#32770", "Server helper") -ne [IntPtr]::Zero)
 [System.Windows.Forms.SendKeys]::SendWait("%y"); Start-Sleep 3; ok "stopped from the icon" (@(procs).Count -eq 0 -and !(kept))
 logtail
