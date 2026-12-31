@@ -20,7 +20,7 @@ $script:sess = $null
 try { web '/api/amp' '{"user":"me","pass":"nope"}'; ok "wrong login refused" $false } catch { ok "wrong login refused" $true; "$($_.ErrorDetails)" }
 web '/api/amp' '{"user":"me","pass":"right pass"}'; ok "AMP servers" ((report).servers.Count -eq 1)
 "== open again"
-closePage; Start-Process $exe; ok "page again" (pageUp); ok "still one" (@(procs).Count -eq 1); ok "same key" ((cfg).token -eq $key)
+closePage; Start-Process $exe; ok "page again" (pageUp); ok "still one" (@(procs).Count -eq 1); ok "no stale page" ([W]::FindWindow("Chrome_WidgetWin_1", "Server helper, closed") -eq [IntPtr]::Zero); closePage; Start-Process $exe; ok "page right after closing it" (pageUp); shot "page"; ok "same key" ((cfg).token -eq $key)
 "== update"
 "0.10.1|C:\b\newer.exe" | Set-Content C:\standin.txt -Encoding ascii
 $t = Get-Date; Invoke-RestMethod -Method Post "http://127.0.0.1:8771/update" -Headers (hdr) | Out-Null

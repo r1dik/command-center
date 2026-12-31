@@ -202,9 +202,6 @@ func helperPage(title string) uintptr {
 }
 
 func showHelperPage(u string) error {
-	if h := helperPage(helperClosed); h != 0 {
-		pPostMessage.Call(h, 0x10, 0, 0)
-	}
 	if h := helperPage(helperTitle); h != 0 {
 		if v, _, _ := pIsIconic.Call(h); v != 0 {
 			pShowWindow.Call(h, 9)
@@ -216,8 +213,23 @@ func showHelperPage(u string) error {
 	if edge == "" {
 		return exec.Command("rundll32", "url.dll,FileProtocolHandler", u).Start()
 	}
-	return exec.Command(edge, "--app="+u, "--user-data-dir="+helperWindowDir(), "--window-size=620,860", "--no-first-run",
-		"--no-default-browser-check", "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-background-mode", "--disable-features=msEdgeStartupBoost").Start()
+	args := []string{"--app=" + u, "--user-data-dir=" + helperWindowDir(), "--window-size=620,860", "--no-first-run",
+		"--no-default-browser-check", "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-background-mode", "--disable-features=msEdgeStartupBoost"}
+	for range 2 { // a copy of Edge that was just closing can swallow the first try
+		if err := exec.Command(edge, args...).Start(); err != nil {
+			return err
+		}
+		for range 32 {
+			time.Sleep(250 * time.Millisecond)
+			if helperPage(helperTitle) != 0 {
+				if h := helperPage(helperClosed); h != 0 { // left over from a copy that has ended
+					pPostMessage.Call(h, 0x10, 0, 0)
+				}
+				return nil
+			}
+		}
+	}
+	return nil
 }
 
 // closeHelperPage closes the page and the copy of Edge that has nothing else to show.
