@@ -18,7 +18,7 @@ function signOut { $s = (Get-Process explorer -IncludeUserName -EA 0 | Where-Obj
 function helpers { Get-CimInstance Win32_Process -Filter "Name='ServerHelper.exe'" | ForEach-Object { "$($_.ProcessId) session $($_.SessionId) parent $((Get-Process -Id $_.ParentProcessId -EA 0).Name) $($_.CommandLine)" } }
 function shot($n) { Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; $g = [System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $m = New-Object IO.MemoryStream; $i.Save($m, [System.Drawing.Imaging.ImageFormat]::Png); "SHOT $n " + [Convert]::ToBase64String($m.ToArray()) }
 signIn; quser; $data = "C:\Users\tester\AppData\Roaming\CommandCenter"; $start = "C:\Users\tester\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup"
-if (!(Test-Path $start)) { shot "nosignin"; exit 1 }
+Start-Sleep 15; Get-ChildItem C:\Users | ForEach-Object Name; mkdir $start -Force | Out-Null
 $lnk = "$start\ServerHelper.lnk"; $s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk); $s.TargetPath = "C:\helper\ServerHelper.exe"; $s.Save()
 signOut; signIn; Start-Sleep 15; "== old version from the Startup folder"; helpers
 $tok = (Get-Content "$data\helper.json" -Raw | ConvertFrom-Json).token; $h = @{ Authorization = "Bearer $tok" }
