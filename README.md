@@ -15,7 +15,7 @@ It's written in Go with no third-party packages. The window is Microsoft Edge in
 2. A small window shows its address and key. Copy them into **Settings > Server** on the PC. The key travels unencrypted, so keep this on your home network or a VPN such as Tailscale.
 3. For AMP game servers, press **Add an AMP login** in the same window. Use a separate AMP user without two-factor sign-in. The password is encrypted by Windows and stays on the server.
 
-You can close that window. The helper works in the background, with an icon by the clock. It starts when you sign in to Windows on the server, and Windows' Task Scheduler brings it back within a minute if it ever closes. Nobody signed in means no helper, the same as with Docker Desktop. To see the address and key again, change the AMP login, or stop or remove the helper, open `ServerHelper.exe` again or press its icon.
+You can close that window. The helper works in the background, with an icon by the clock, which Windows may keep behind the small arrow there. It starts when you sign in to Windows on the server, and Windows' Task Scheduler brings it back within a minute if it ever closes. Nobody signed in means no helper, the same as with Docker Desktop. To see the address and key again, change the AMP login, or stop or remove the helper, open `ServerHelper.exe` again or press its icon.
 
 It runs in your own account, without administrator rights, because Docker Desktop and the saved AMP password belong to that account. A Windows service would run in another one and could reach neither.
 

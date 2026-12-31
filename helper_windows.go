@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/xml"
 	"errors"
 	"os"
@@ -63,23 +65,31 @@ func escaped(s string) string {
 
 // helperTaskXML starts the helper when this user signs in and once a minute if it isn't running, in
 // the user's own session and without administrator rights.
+//
+// The mark says which program the task starts. Reading the path back wouldn't do: schtasks prints
+// letters outside Windows' old character set as question marks.
 func helperTaskXML(exe, sid string) string {
 	return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-<RegistrationInfo><Description>Keeps the Command Center server helper running. Open ServerHelper.exe to stop or remove it.</Description></RegistrationInfo>
+<RegistrationInfo><Description>Keeps the Command Center server helper running. Open ServerHelper.exe to stop or remove it. [` + taskMark(exe) + `]</Description></RegistrationInfo>
 <Triggers>
 <LogonTrigger><Enabled>true</Enabled><UserId>` + sid + `</UserId></LogonTrigger>
 <TimeTrigger><Repetition><Interval>PT1M</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition><StartBoundary>2026-01-01T00:00:00</StartBoundary><Enabled>true</Enabled></TimeTrigger>
 </Triggers>
 <Principals><Principal id="Author"><UserId>` + sid + `</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
-<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><AllowHardTerminate>true</AllowHardTerminate><StartWhenAvailable>true</StartWhenAvailable><AllowStartOnDemand>true</AllowStartOnDemand><Enabled>true</Enabled><Hidden>false</Hidden><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>7</Priority></Settings>
+<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><AllowHardTerminate>true</AllowHardTerminate><StartWhenAvailable>true</StartWhenAvailable><AllowStartOnDemand>true</AllowStartOnDemand><Enabled>true</Enabled><Hidden>false</Hidden><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>5</Priority></Settings>
 <Actions Context="Author"><Exec><Command>` + escaped(`"`+exe+`"`) + `</Command><Arguments>helper-run</Arguments><WorkingDirectory>` + escaped(filepath.Dir(exe)) + `</WorkingDirectory></Exec></Actions>
 </Task>`
 }
 
+func taskMark(exe string) string {
+	sum := sha256.Sum256([]byte("1 " + strings.ToLower(exe))) // count up when the task itself changes
+	return hex.EncodeToString(sum[:8])
+}
+
 func taskStarts(exe string) bool {
 	s, err := schtasks("/query", "/tn", helperTask, "/xml")
-	return err == nil && strings.Contains(strings.ToLower(s), strings.ToLower(exe)+`&quot;</command>`) || err == nil && strings.Contains(strings.ToLower(s), `"`+strings.ToLower(escaped(exe))+`"</command>`)
+	return err == nil && strings.Contains(s, taskMark(exe)) && !strings.Contains(s, "<Enabled>false</Enabled>")
 }
 
 func keepHelper(exe string) error {
@@ -180,15 +190,22 @@ func restartHelper() {
 
 // ---- Its page ----
 
-const helperTitle = "Server helper"
+// The titles helper.js gives the page: at work, and once its helper has gone.
+const (
+	helperTitle  = "Server helper"
+	helperClosed = "Server helper, closed"
+)
 
-func helperPage() uintptr {
-	h, _, _ := user32.NewProc("FindWindowW").Call(wideText("Chrome_WidgetWin_1"), wideText(helperTitle))
+func helperPage(title string) uintptr {
+	h, _, _ := user32.NewProc("FindWindowW").Call(wideText("Chrome_WidgetWin_1"), wideText(title))
 	return h
 }
 
 func showHelperPage(u string) error {
-	if h := helperPage(); h != 0 {
+	if h := helperPage(helperClosed); h != 0 {
+		pPostMessage.Call(h, 0x10, 0, 0)
+	}
+	if h := helperPage(helperTitle); h != 0 {
 		if v, _, _ := pIsIconic.Call(h); v != 0 {
 			pShowWindow.Call(h, 9)
 		}
@@ -203,14 +220,24 @@ func showHelperPage(u string) error {
 		"--no-default-browser-check", "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-background-mode", "--disable-features=msEdgeStartupBoost").Start()
 }
 
+// closeHelperPage closes the page and the copy of Edge that has nothing else to show.
 func closeHelperPage() {
-	for range 20 {
-		h := helperPage()
+	for _, title := range []string{helperTitle, helperClosed} {
+		h := helperPage(title)
 		if h == 0 {
-			return
+			continue
 		}
+		var pid uint32
+		pWindowProcess.Call(h, uintptr(unsafe.Pointer(&pid)))
+		p, err := syscall.OpenProcess(syscall.PROCESS_TERMINATE|syscall.SYNCHRONIZE, false, pid)
 		pPostMessage.Call(h, 0x10, 0, 0)
-		time.Sleep(200 * time.Millisecond)
+		if err != nil {
+			continue
+		}
+		if r, _ := syscall.WaitForSingleObject(p, 3000); r != 0 && strings.EqualFold(filepath.Base(programPath(pid)), "msedge.exe") {
+			syscall.TerminateProcess(p, 0)
+		}
+		syscall.CloseHandle(p)
 	}
 }
 

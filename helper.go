@@ -183,7 +183,7 @@ func runHelper() error {
 		return nil
 	}
 	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", cfg.Port))
-	for i := 0; err != nil && i < 20; i++ { // right after an update the old copy may still hold the port
+	for end := time.Now().Add(10 * time.Second); err != nil && time.Now().Before(end); { // right after an update the old copy may still hold the port
 		if askHelper(cfg).running {
 			return nil // one is enough
 		}
@@ -242,7 +242,7 @@ func localCall(cfg agentConfig, key, method, path string) (*http.Response, error
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
-	return (&http.Client{Timeout: 4 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}).Do(req)
+	return (&http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}).Do(req)
 }
 
 func askHelper(cfg agentConfig) (f helperFound) {
@@ -299,15 +299,17 @@ func openHelper(quietly, atSignIn bool) error {
 		}
 	}
 	if !f.running || replace {
-		for i := 0; ; i++ {
-			if i%8 == 0 { // Task Scheduler ignores this while it still counts the old copy as running
+		began, tried := time.Now(), time.Time{}
+		for {
+			if time.Since(tried) > 4*time.Second { // Task Scheduler ignores this while it still counts the old copy as running
 				startHelper(exe)
+				tried = time.Now()
 			}
 			time.Sleep(500 * time.Millisecond)
 			if f = askHelper(cfg); f.running && !f.old {
 				break
 			}
-			if i == 60 {
+			if time.Since(began) > 25*time.Second {
 				msg := "The server helper didn't start."
 				if last := lastLines(1); len(last) == 1 && strings.Contains(last[0], "Couldn't start") {
 					msg += " " + last[0][strings.Index(last[0], "Couldn't"):] + "."
@@ -417,10 +419,11 @@ func (h *helper) remove() error {
 	time.AfterFunc(400*time.Millisecond, func() {
 		hideTray()
 		closeHelperPage()
+		debug.SetCrashOutput(nil, debug.CrashOptions{}) // lets go of its file
 		for _, f := range []string{helperConfigPath(), helperLogPath(), helperLogPath() + ".old", helperLogPath() + ".crash"} {
 			os.Remove(f)
 		}
-		for range 20 { // Edge lets go of its folder a moment after its window has closed
+		for range 40 { // Edge lets go of its folder a moment after its window has closed
 			if os.RemoveAll(helperWindowDir()) == nil {
 				break
 			}
