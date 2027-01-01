@@ -9,7 +9,7 @@ const INFO = {
   "gpu.vram_pct": ["Video memory", "%"], "gpu.vram_used_gb": ["Video memory used", "GB"], "cpu.usage": ["CPU load", "%"], "cpu.temp": ["Temperature", "°C"],
   "ram.pct": ["Memory", "%"], "ram.used_gb": ["Memory used", "GB"], "ram.total_gb": ["Memory installed", "GB"],
   "server.cpu": ["CPU load", "%"], "server.ram_pct": ["Memory", "%"], "app.mem_mb": ["This app", "MB"], "game.thread": ["Busiest game thread", "%"],
-  "cores.cache": ["Extra cache cores", "%"], "cores.fast": ["Faster cores", "%"],
+  "net.ping": ["Ping", "ms"], "net.loss": ["Lost packets", "%"], "cores.cache": ["Extra cache cores", "%"], "cores.fast": ["Faster cores", "%"],
 };
 const info = k => {
   if (INFO[k]) return INFO[k];
@@ -146,7 +146,7 @@ const MAKE = {
       // By hand, a page that isn't there is forgotten after two minutes, or it would open by itself whenever its app starts.
       if (!hand || !open || starting || games.find(x => x.name === open)?.ready) gone = 0; else { gone ||= st.time; if (auto || st.time - gone > 120000) { open = null; gone = 0; } }
       const g = games.find(x => x.name === open), full = !!g?.ready && !g.window; if (!g) open = null;
-      const key = JSON.stringify(full ? [g.name, g.url] : [games.map(x => [x.name, x.window]), g?.window ? "" : g?.name, g?.canStart, starting, hand]);
+      const osrsHere = layout.panels.some(p => p.type === "osrs"), key = JSON.stringify(full ? [g.name, g.url] : [osrsHere, games.map(x => [x.name, x.window]), g?.window ? "" : g?.name, g?.canStart, starting, hand]);
       body.parentNode?.classList.toggle("playing", full); document.body.classList.toggle("game-open", full);
       if (key !== shown) {
         shown = key; showVolume(false); $("#grid").scrollTop = 0;
@@ -154,8 +154,10 @@ const MAKE = {
         else {
           const box = el("div", "launch");
           for (const x of games) { const b = el("button", "", "Open " + x.name); b.onclick = () => x.window ? popOut(x) : !state.games.find(y => y.name === x.name)?.ready && state.games.find(y => y.name === x.name)?.canStart ? start(x) : go(x.name, false); box.append(b); }
+          if (osrsHere) { const b = el("button", "osrs-toggle"); b.onclick = osrsPress; box.append(b); }
           box.append(el("p", "hint", starting ? `Starting ${starting}. It opens here when it's ready.` : g && !g.window ? g.canStart ? `The ${g.name} app isn't open. Press Open ${g.name} to start it.` : `The ${g.name} page isn't answering at ${g.url}. Start its app yourself this once; after that the button can.` : games.length ? hand ? "Game pages open only when you press a button." : "Game pages open by themselves when the game starts." : "Add games in Settings")); body.replaceChildren(box);
         }
+        placeRoom();
       }
       if (full) openTile("", false);
       gameBar(full ? g : null, st);
@@ -442,6 +444,75 @@ MAKE.upnext = (p, body) => {
   };
 };
 
+// ---- internet ----
+// Whether it works, and if not, how far it gets.
+const BLAME = (who, name) => ({ pc: "This PC", router: "Router", modem: "Modem", provider: name || "Provider" })[who] || "Not known";
+const spell = s => s < 90 ? Math.max(1, Math.round(s)) + " s" : s < 5400 ? Math.round(s / 60) + " min" : (s / 3600).toFixed(1).replace(".0", "") + " h";
+function dayTime(t) { const d = new Date(t), now = new Date(), days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5); return `${days === 0 ? "Today" : days === 1 ? "Yesterday" : days < 7 ? d.toLocaleDateString([], { weekday: "short" }) : d.toLocaleDateString([], { month: "short", day: "numeric" })} ${d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`; }
+MAKE.internet = (p, body) => {
+  const box = el("div", "net"), says = el("p", "net-says"), why = el("p", "net-why"), way = el("ol", "net-way"), nums = el("dl", "side net-nums"), past = el("div", "net-past"), past2 = el("div", "net-drops"), word = el("b"), icon = el("span");
+  says.append(icon, word); way.setAttribute("aria-label", "From this PC to the internet");
+  const dds = ["Ping", "Jitter", "Lost"].map(t => { const d = el("div"), dd = el("dd"); d.append(el("dt", "", t), dd); nums.append(d); return dd; }); dds[1].parentNode.title = "How much the ping jumps around"; dds[2].parentNode.title = "In the last five minutes";
+  const s = svg("svg", { viewBox: "0 0 900 100", preserveAspectRatio: "none", role: "img", "aria-label": "Ping over the last three hours" }), cap = el("div", "ends"), top = el("span"); cap.append(el("span", "", "3 h ago"), top, el("span", "", "now")); past.append(s, cap);
+  box.append(says, why, way, nums, past, past2); body.append(box); let was = "", bars = [], scale = 50;
+  s.onpointermove = e => {
+    const r = s.getBoundingClientRect(), i = Math.min(89, Math.max(0, Math.floor((e.clientX - r.left) / r.width * 90))), b = bars[i], tip = $("#tip"); tip.hidden = !b || b[0] < 0; if (tip.hidden) return;
+    const at = new Date((Math.floor(Date.now() / 12e4) - 89 + i) * 12e4).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    tip.textContent = [at, b[2] >= 100 ? "No internet" : `Ping ${b[0]} ms, at most ${b[1]} ms`, b[2] > 0 && b[2] < 100 ? `${b[2]}% lost` : ""].filter(Boolean).join("\n");
+    tip.style.left = Math.min(e.clientX + 16, innerWidth - tip.offsetWidth - 8) + "px"; tip.style.top = Math.min(e.clientY + 16, innerHeight - tip.offsetHeight - 8) + "px";
+  };
+  s.onpointerleave = () => $("#tip").hidden = true;
+  return st => {
+    const n = st.internet || { state: "checking", says: "Checking", steps: [], drops: [], bars: [] }, down = n.state === "down";
+    set(word, down && n.since ? `${n.says} (${spell((Date.now() - n.since) / 1000)})` : n.says); set(why, n.why || ""); why.hidden = !n.why;
+    set(dds[0], down || n.state === "checking" ? "–" : Math.round(n.ping) + " ms"); set(dds[1], down || n.state === "checking" ? "–" : n.jitter + " ms"); set(dds[2], n.state === "checking" ? "–" : n.loss + "%");
+    const key = JSON.stringify([n.state, n.steps.map(x => [x.name, x.state, Math.round(x.ms)]), n.drops, n.week, n.bars, n.provider, new Date().getDate()]); if (key === was) return; was = key;
+    box.className = "net " + n.state; body.parentNode?.classList.toggle("alarm", down);
+    icon.replaceChildren(n.state === "ok" ? mark(true) : n.state === "checking" ? mark("busy") : down ? mark(false) : warnMark(""));
+    way.replaceChildren(...n.steps.map(x => { const li = el("li", x.state), m = mark(x.state === "unknown" ? "off" : x.state === "ok"); m.setAttribute("aria-label", { ok: "Answers", bad: "Doesn't answer", unknown: "Not known" }[x.state]); li.append(m, el("span", "", x.name)); if (x.state === "ok") li.append(el("small", "", x.ms < 1 ? "under 1 ms" : Math.round(x.ms) + " ms")); return li; }));
+    bars = n.bars || []; const most = Math.max(...bars.map(b => b[1]), 0); scale = [50, 100, 200, 500, 1000, 2000].find(x => x >= most) || 2000; set(top, `up to ${scale} ms`);
+    // A bar's solid part is the usual ping, the pale part the worst one. Lost packets turn it orange, and red all the way up is no internet.
+    const g = []; bars.forEach((b, i) => {
+      if (b[0] < 0) return; const x = i * 10 + 1, h = v => Math.max(2, 100 * Math.min(1, v / scale)), draw = (c, v) => g.push(svg("rect", { class: c, x, width: 8, y: 100 - h(v), height: h(v) }));
+      if (b[2] >= 100) { draw("none", scale); return; } const c = b[2] >= 50 ? "none" : b[2] > 0 ? "some" : "good"; draw(c + " worst", b[1]); draw(c, b[0]);
+    }); s.replaceChildren(svg("line", { class: "gridline", x1: 0, x2: 900, y1: 100, y2: 100 }), ...g); past.hidden = !bars.length;
+    past2.replaceChildren(el("h3", "", n.week ? `${count(n.week, "drop")} in seven days` : "No drops in seven days"), ...n.drops.map(d => { const r = el("div", "tick"), t = el("span", "", dayTime(d.from)); r.append(t, el("small", "", `${BLAME(d.who, n.provider)}, ${spell(d.secs)}`)); return r; }));
+  };
+};
+
+// ---- this week's meals ----
+// The recipes can only be read by the Recipe Box's own page, so it's opened out of sight for a moment,
+// see meals.go. Never while a game runs.
+let peek = null;
+async function lookMeals(press) {
+  if (peek) return; const was = state.meals?.at; if (state.meals) state.meals.due = false; peek = { frame: null }; if (state) for (const l of live.values()) if (l.panel?.type === "meals") l.update(state);
+  const end = () => { clearInterval(peek?.timer); peek?.frame?.remove(); peek = null; if (state) for (const l of live.values()) if (l.panel?.type === "meals") l.update(state); };
+  try {
+    const { url } = await post("/api/meals/look"), f = el("iframe", "peek"), from = Date.now(); f.title = "Reading this week's meals"; f.tabIndex = -1; f.setAttribute("aria-hidden", "true"); f.setAttribute("sandbox", "allow-scripts allow-same-origin"); f.src = url; document.body.append(f); peek.frame = f;
+    peek.timer = setInterval(() => { const m = state.meals; if (m?.at !== was || m?.trouble && Date.now() - from > 3000 || Date.now() - from > 45000) end(); }, 300);
+  } catch (e) { end(); if (press) toast(e.message); }
+}
+const POT = "M2.5 7h11l-.8 5.2a1.5 1.5 0 0 1-1.5 1.3H4.8a1.5 1.5 0 0 1-1.5-1.3zM1 7h14M4 4.8h8M8 4.8V3";
+MAKE.meals = (p, body) => {
+  const head = el("div", "meal-head"), when = el("span"), note = el("span", "meal-note"), again = el("button", "", "Refresh"), shelf = el("div", "meal-shelf"), empty = el("p", "empty"); let was = "";
+  head.append(when, note, again); body.append(head, shelf, empty); again.onclick = () => lookMeals(true); shelf.onwheel = e => { if (!e.deltaX && shelf.scrollWidth > shelf.clientWidth) { e.preventDefault(); shelf.scrollLeft += e.deltaY; } };
+  return st => {
+    const m = st.meals || { list: [] }; if (m.due && !peek && !st.gaming && !document.hidden) setTimeout(lookMeals);
+    const start = m.weekOf && new Date(m.weekOf + "T00:00"), old = start && Date.now() - start > 7 * 864e5, busy = !!peek, key = JSON.stringify([m.weekOf, m.note, m.list, m.trouble, m.url, old, busy]); if (key === was) return; was = key;
+    again.disabled = busy; set(again, busy ? "Reading" : "Refresh"); again.title = m.at ? "Read " + ago(m.at) : "";
+    set(when, !start ? "" : old ? `From the week of ${onDay(m.weekOf)}. Nothing is planned for this week yet.` : `Week of ${onDay(m.weekOf)}`); when.hidden = !start; set(note, m.trouble && m.list.length ? m.trouble : old ? "" : m.note || "");
+    head.hidden = !m.at && !m.trouble; empty.hidden = m.list.length > 0; shelf.hidden = !m.list.length; set(empty, m.trouble || (m.at ? "No meals are picked for this week." : busy ? "Reading your Recipe Box" : st.gaming ? "It reads your Recipe Box once your game is closed." : "Looking for your Recipe Box"));
+    const open = () => m.url && window.open(m.url.replace(/\/$/, "") + "/#this-week", "cc_recipes", "popup,width=1200,height=1000");
+    shelf.replaceChildren(...[...m.list].sort((a, b) => !!b.early - !!a.early || !!b.pot - !!a.pot).map(x => {
+      const c = el(m.url ? "button" : "div", "meal"), pic = el("div", "meal-pic"), text = el("div", "meal-text"); c.title = m.url ? "Open your Recipe Box" : x.title; if (m.url) c.onclick = open;
+      const pot = () => { const s = svg("svg", { viewBox: "0 0 16 16", "aria-hidden": "true" }); s.append(svg("path", { d: POT })); return s; };
+      if (x.photo) { const i = el("img"); i.alt = ""; i.loading = "lazy"; i.referrerPolicy = "no-referrer"; i.onerror = () => i.remove(); i.src = x.photo; pic.append(i); } else if (x.pot) pic.append(pot());
+      if (x.pot) { const t = el("span", "pot" + (x.early && !old ? " early" : "")); t.append(pot(), x.early ? "Start before work" : "Crock-Pot"); text.append(t); }
+      text.append(el("b", "", x.title), el("span", "", [x.prep && x.prep + " prep", x.cook].filter(Boolean).join(", "))); c.append(pic, text); return c;
+    }));
+  };
+};
+
 // ---- Old School RuneScape ----
 // One tab for each account. The numbers at the top follow along while you play; the rest is only
 // drawn again when it changed, so an open list or a press is never pulled away.
@@ -452,17 +523,32 @@ const lasts = s => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? 
 const onDay = d => new Date(d + "T12:00").toLocaleDateString([], { month: "short", day: "numeric" });
 const osrsLive = () => osrs.now.accounts.find(a => a.live);
 // Follows you to another account when you start playing it.
-function osrsNews(n) { const was = osrsLive()?.name; osrs.now = n; const is = osrsLive()?.name; if (is && is !== was) osrs.tab = is; osrsButton(); for (const l of live.values()) l.osrs?.(); }
-// The header button opens the panel over everything. While a game page is open it doubles as the strip.
+function osrsNews(n) { const was = osrsLive()?.name; osrs.now = n; const is = osrsLive()?.name; if (is && is !== was) osrs.tab = is; osrsButton(); for (const l of live.values()) if (l.osrs && !resting(l.panel)) l.osrs(); }
+// The button is in the game panel. With a game page open, or without a game panel, it's in the header,
+// where it doubles as a strip with what you're training. Hidden until then, the panel opens in its own
+// place, over what's there. Otherwise, and over a game page, it opens large.
 function osrsButton() {
-  const b = $("#osrs"), a = osrsLive(), s = a?.session, has = layout.panels.some(p => p.type === "osrs"); b.hidden = !has; if (!has) { showOSRS(false); return; }
-  const strip = a && document.body.classList.contains("game-open");
+  const b = $("#osrs"), a = osrsLive(), s = a?.session, has = layout.panels.some(p => p.type === "osrs"), paged = document.body.classList.contains("game-open"), on = document.body.classList.contains("osrs-open");
+  b.hidden = !has || !paged && layout.panels.some(p => p.type === "game"); if (!has) { if (on) showOSRS(false); return; }
+  for (const t of document.querySelectorAll(".osrs-toggle")) { set(t, on ? "Close OSRS" : "Open OSRS"); t.setAttribute("aria-expanded", on); }
+  const strip = a && paged;
   const t = !strip ? "OSRS" : [a.name, s?.skill && `${s.skill} ${s.level}`, s?.rate && gp(s.rate) + " XP/h", s?.eta && `${lasts(s.eta)} to ${s.level + 1}`].filter(Boolean).join("   ");
   set(b, t); b.title = "Old School RuneScape";
 }
-function showOSRS(on) { if (on) openTile("", false); document.body.classList.toggle("osrs-open", on); $("#osrs").setAttribute("aria-pressed", on); }
-$("#osrs").onclick = () => { const on = !document.body.classList.contains("osrs-open"), a = osrsLive(); if (on && a) { osrs.tab = a.name; for (const l of live.values()) l.osrs?.(); } showOSRS(on); };
-addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("osrs-open") && !$("#settings").open) { showOSRS(false); $("#osrs").focus(); } });
+function showOSRS(on) {
+  if (on) openTile("", false); document.body.classList.toggle("osrs-open", on); $("#osrs").setAttribute("aria-pressed", on); placeRoom();
+  if (on) for (const l of live.values()) l.osrs?.();
+}
+// Returns the space it covers on the dashboard, if it opens in its own place.
+function placeOSRS() {
+  const c = document.body.classList, on = c.contains("osrs-open"), p = layout.panels.find(p => p.type === "osrs"), button = p?.in === "~", node = p && live.get(p.id)?.node;
+  const here = on && button && innerWidth > 1100 && p.row + p.h <= 13 && !c.contains("game-open"); c.toggle("osrs-over", on && !here); if (here) $("#grid").scrollTop = 0;
+  if (node) node.hidden = button && !on;
+  return here && p;
+}
+function osrsPress(e) { if (e?.detail > 1) return; const on = !document.body.classList.contains("osrs-open"), a = osrsLive(); if (on && a) osrs.tab = a.name; showOSRS(on); }
+$("#osrs").onclick = osrsPress;
+addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("osrs-open") && !$("#settings").open) { showOSRS(false); ($("#osrs").hidden ? $(".osrs-toggle") : $("#osrs"))?.focus(); } });
 
 function osrsBar(pct, label) { const b = el("div", "bar"), i = el("i"); i.style.width = pct + "%"; b.append(i); b.setAttribute("role", "progressbar"); b.setAttribute("aria-valuenow", Math.round(pct)); b.setAttribute("aria-label", label); return b; }
 function osrsSection(title, side) { const s = el("section"), h = el("h3", "", title); if (side) h.append(el("span", "", side)); s.append(h); return s; }
@@ -558,7 +644,8 @@ MAKE.osrs = (p, body, live) => {
     let to = [...main.querySelectorAll("[data-k]")].find(n => n.dataset.k === k); if (k.includes("/wheel/")) { to ||= $(".hub", main); if (to?.ariaDisabled && !turning) to = $(".offer", main); } // to what the wheel drew
     to?.focus({ preventScroll: true });
   };
-  live.osrs = draw; draw(); let n = 0; return () => { osrsButton(); if (++n % 15 === 0) draw(); }; // for the "min ago"
+  const x = icon(IN, "Close OSRS", "osrs-x"); x.title = "Close (Esc)"; x.onclick = () => showOSRS(false); body.append(x);
+  live.osrs = draw; draw(); let n = 0; return () => { if (++n % 15 === 0) draw(); }; // for the "min ago"
 };
 $("#osrs-pick").onclick = () => $("#osrs-file").click();
 $("#osrs-file").onchange = async e => {
@@ -792,10 +879,11 @@ $("#open-settings").onclick = attempt(async () => {
   const s = await (await fetch("/api/settings")).json();
   for (const o of F.backgroundFrom.querySelectorAll("[data-screen]")) o.remove();
   for (const w of s.wallpapers || []) { const o = el("option", "", w.title); o.value = "wallpaper:" + w.key; o.dataset.screen = ""; F.backgroundFrom.add(o, F.backgroundFrom.options.length - 1); }
-  for (const k of ["gameMode", "lhmUrl", "sniffer", "agentUrl", "trackerUrl", "background", "backgroundFrom", "osrsFolder"]) F[k].value = s[k] ?? "";
+  for (const k of ["gameMode", "lhmUrl", "sniffer", "agentUrl", "trackerUrl", "recipeUrl", "background", "backgroundFrom", "osrsFolder"]) F[k].value = s[k] ?? "";
   const quiet = s.alwaysMuted || [], sounds = [...quiet, ...(state?.mixer || []).filter(c => c.id && c.id !== "system" && !quiet.some(q => q.id === c.id))].sort((a, b) => a.name.localeCompare(b.name));
   $("#muted div").replaceChildren(...sounds.map(c => { const l = el("label", "check"), i = el("input"); i.type = "checkbox"; i.value = c.id; i.checked = quiet.some(q => q.id === c.id); l.append(i, " " + c.name); return l; }));
   if (!sounds.length) $("#muted div").append(el("p", "hint", "Programs show up here once they've made a sound."));
+  const op = layout.panels.find(p => p.type === "osrs"); F.osrsButton.checked = op?.in === "~"; F.osrsButton.parentNode.hidden = !op;
   colorForm(s); tileForm(); coreForm(s); clearForm(s.clear); setupList(state?.setup); lookSetup(); far.bad = ""; farAsk();
   if (!F.backgroundFrom.value) F.backgroundFrom.value = "wallpaper";
   for (const k of ["startup", "keepOffGPU", "keepOffVCache", "openPages"]) F[k].checked = s[k];
@@ -807,7 +895,7 @@ $("#open-settings").onclick = attempt(async () => {
 $("#save").onclick = async () => {
   const s = { services: F.services.value.split("\n").filter(l => l.trim()).map(l => { const i = l.indexOf("|"); return { name: l.slice(0, i < 0 ? l.length : i).trim(), url: i < 0 ? "" : l.slice(i + 1).trim() }; }) };
   s.games = F.games.value.split("\n").filter(l => l.trim()).map(l => { const [name = "", exes = "", ...u] = l.split("|"); return { name: name.trim(), exes: exes.split(",").map(x => x.trim()).filter(Boolean), url: (u[0] || "").trim(), options: u.slice(1).join(" ").trim() }; });
-  for (const k of ["gameMode", "lhmUrl", "sniffer", "agentUrl", "agentToken", "trackerUrl", "trackerKey", "background", "backgroundFrom", "osrsFolder"]) s[k] = F[k].value.trim();
+  for (const k of ["gameMode", "lhmUrl", "sniffer", "agentUrl", "agentToken", "trackerUrl", "trackerKey", "recipeUrl", "background", "backgroundFrom", "osrsFolder"]) s[k] = F[k].value.trim();
   for (const k of ["startup", "keepOffGPU", "keepOffVCache", "openPages"]) s[k] = F[k].checked;
   const box = $("#colors");
   if (!box.hidden) { s.colors = { screen: $("[data-screen-pick]", box).value, normal: $("[data-normal]", box).value, games: {} }; for (const g of box.querySelectorAll("[data-game]")) s.colors.games[g.dataset.game] = g.value; }
@@ -817,7 +905,7 @@ $("#save").onclick = async () => {
   if ($("#cores").dataset.state === "ok") s.cores = { state: "ok", games: Object.fromEntries(picks.map(q => [q.game.name, q.value])), more: picks.filter(q => !q.listed && q.value).map(q => q.game) };
   if ($("#clear").dataset.state) s.clear = { on: $("#clear-on").checked, apps: [...document.querySelectorAll("#clear-apps input")].map(i => ({ exe: i.value, move: i.checked })) };
   b.disabled = true; $("#form-error").textContent = picks.some(q => q.value !== q.was) ? "Saving. Windows may ask for permission to change the cores." : "";
-  try { await post("/api/settings", s); await saveTiles(); $("#settings").close(); toast("Settings saved"); } catch (e) { $("#form-error").textContent = e.message; } finally { b.disabled = false; }
+  try { await post("/api/settings", s); await saveTiles(); const op = layout.panels.find(p => p.type === "osrs"); if (op && F.osrsButton.checked !== (op.in === "~")) await post("/api/osrs/on-button", { on: F.osrsButton.checked }); $("#settings").close(); toast("Settings saved"); } catch (e) { $("#form-error").textContent = e.message; } finally { b.disabled = false; }
 };
 form.onsubmit = e => { if (e.submitter?.value !== "cancel") { e.preventDefault(); $("#save").click(); } };
 $("#connect").onclick = async () => { const n = $("#form-error"); try { await post("/api/connect-claude"); n.textContent = ""; $("#settings").close(); toast("Connected. Quit and reopen the Claude app to finish."); } catch (e) { n.textContent = e.message; } };
@@ -887,7 +975,7 @@ es.addEventListener("state", e => {
   const st = JSON.parse(e.data), first = !state, fresh = !state || st.time > state.time; state = st;
   if (fresh) for (const k in st.metrics) { const h = hist[k] ??= []; if (!h.length || h[h.length - 1].t < st.time) h.push({ t: st.time, v: st.metrics[k] }); if (h.length > 300) h.shift(); }
   if (first) backdrop();
-  bound(st.bound); setupNote(st.setup);
+  bound(st.bound); setupNote(st.setup); osrsButton();
   if (fresh) { media(st.media); offerUpdate(st.update); }
   set($("#mode"), st.gaming ? "Game mode: updating every " + st.interval + " s" : "");
   if (!document.hidden && !dragging) { for (const l of live.values()) if (!resting(l.panel)) l.update(st); drawHeads(); }

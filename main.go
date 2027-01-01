@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	version     = "0.11.0"
+	version     = "0.12.0"
 	windowTitle = "Command Center"
 )
 
@@ -100,6 +100,9 @@ func runDashboard(mode string) error {
 	}
 	beQuiet(cfg.OffVCache)
 	app := newApp(cfg, mode == "demo")
+	if err := app.bringNew(); err != nil {
+		return err
+	}
 	srv := &http.Server{Handler: app.handler(port), ReadHeaderTimeout: 5 * time.Second}
 	go srv.Serve(ln)
 	go app.run()
@@ -112,6 +115,8 @@ func runDashboard(mode string) error {
 		go mixerLoop(app)
 		go app.upNextLoop()
 		go app.osrsLoop()
+		go app.internetLoop()
+		go app.mealsLoop()
 		go app.wallpaperLoop()
 		go colorLoop(app)
 		go app.clearLoop()

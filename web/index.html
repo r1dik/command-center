@@ -71,6 +71,7 @@
         <textarea name="games" rows="5" spellcheck="false" aria-labelledby="games-title"></textarea>
         <p class="hint">One per line: Name | Program.exe | page to open. Leave the program empty to open it by hand only. If the page is an app on this PC, the Open button starts it once it's been seen running; add its start options after another |, like --no-open</p>
         <h3>Old School RuneScape</h3>
+        <label class="check"><input type="checkbox" name="osrsButton"> Hide the panel until I press Open OSRS</label>
         <label class="row">RuneLite export folder <input name="osrsFolder" spellcheck="false" placeholder="Found by itself"></label>
         <div class="do"><button type="button" id="osrs-pick">Load a goals file</button><input type="file" id="osrs-file" accept=".json" hidden><p class="hint" id="osrs-note" role="status">Accounts in the file replace the goals they had here. Needs the Account Data Exporter plugin in RuneLite.</p></div>
       </section>
@@ -121,6 +122,8 @@
         <h3>Media tracker</h3>
         <label class="row">Address <input name="trackerUrl" placeholder="http://my-server:8080" spellcheck="false" aria-label="Media tracker address"></label>
         <label class="row">Key <input name="trackerKey" type="password" autocomplete="off" aria-label="Media tracker key"></label>
+        <h3>Recipe Box</h3>
+        <label class="row">Address <input name="recipeUrl" placeholder="Found by itself" spellcheck="false" aria-label="Recipe Box address"></label>
         <h3 id="services-title">Services to watch</h3>
         <textarea name="services" rows="6" spellcheck="false" aria-labelledby="services-title"></textarea>
         <p class="hint">One per line: Name | http://address:port</p>

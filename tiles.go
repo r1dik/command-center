@@ -19,6 +19,7 @@ import (
 
 const (
 	tileOff  = "-"    // Panel.In for a tile that isn't in use
+	onButton = "~"    // Panel.In for the OSRS panel while it only shows at a press
 	openView = "open" // the layout without any folded tile
 	maxTiles = 6
 )
@@ -137,7 +138,7 @@ func setTiles(ps []Panel, want []TileWant) ([]Panel, error) {
 		switch p.In {
 		case "":
 			p.remember(from)
-		case tileOff:
+		case tileOff, onButton:
 		default:
 			p.remember("in " + p.In)
 		}
@@ -203,7 +204,7 @@ func setTiles(ps []Panel, want []TileWant) ([]Panel, error) {
 		return nil, fmt.Errorf("at most %d tiles", maxTiles)
 	}
 	for i := range ps {
-		if !ps[i].isTile() {
+		if !ps[i].isTile() && ps[i].In != onButton {
 			ps[i].In = ""
 		}
 	}
@@ -619,6 +620,25 @@ func spread(ps []*Panel, col, width, rows int) {
 	}
 }
 
+// ---- the OSRS panel behind its button ----
+
+// setOnButton hides the OSRS panel until its button is pressed, or gives it its place back. What is
+// there by then stays, and the panel goes to a free spot.
+func setOnButton(ps []Panel, on bool) []Panel {
+	for i := range ps {
+		p := &ps[i]
+		if p.Type != "osrs" || on == (p.In == onButton) {
+			continue
+		}
+		if p.In = ""; on {
+			p.In = onButton
+		} else if slices.ContainsFunc(ps, func(q Panel) bool { return q.ID != p.ID && overlaps(*p, q) }) {
+			place(p, ps)
+		}
+	}
+	return ps
+}
+
 // ---- changes from outside ----
 
 func (a *App) postTiles(r *http.Request) (any, error) {
@@ -651,7 +671,7 @@ func withoutPanel(ps []Panel, id string) ([]Panel, error) {
 	if i < 0 {
 		return nil, errors.New("no panel with that id")
 	}
-	if p := ps[i]; p.isFolded() || p.In != "" && !p.isTile() && len(ps[indexPanel(ps, p.In)].Panels) == 1 {
+	if p := ps[i]; p.isFolded() || p.In != "" && p.In != onButton && !p.isTile() && len(ps[indexPanel(ps, p.In)].Panels) == 1 {
 		t := p
 		if !p.isTile() {
 			t = ps[indexPanel(ps, p.In)]
