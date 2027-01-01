@@ -49,6 +49,7 @@ func photographWallpaper() (*image.RGBA, string) { return nil, "windows only" }
 func listeningApp(int) string                    { return "" }
 func launch(path string, options []string) error { return exec.Command(path, options...).Start() }
 
+func openPage(string) error            { return errors.New("windows only") }
 func findSniffer() string              { return "" }
 func openSniffer(string, string) error { return errors.New("windows only") }
 

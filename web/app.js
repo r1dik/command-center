@@ -502,7 +502,7 @@ MAKE.meals = (p, body) => {
     again.disabled = busy; set(again, busy ? "Reading" : "Refresh"); again.title = m.at ? "Read " + ago(m.at) : "";
     set(when, !start ? "" : old ? `From the week of ${onDay(m.weekOf)}. Nothing is planned for this week yet.` : `Week of ${onDay(m.weekOf)}`); when.hidden = !start; set(note, m.trouble && m.list.length ? m.trouble : old ? "" : m.note || "");
     head.hidden = !m.at && !m.trouble; empty.hidden = m.list.length > 0; shelf.hidden = !m.list.length; set(empty, m.trouble || (m.at ? "No meals are picked for this week." : busy ? "Reading your Recipe Box" : st.gaming ? "It reads your Recipe Box once your game is closed." : "Looking for your Recipe Box"));
-    const open = () => m.url && window.open(m.url.replace(/\/$/, "") + "/#this-week", "cc_recipes", "popup,width=1200,height=1000");
+    const open = attempt(() => post("/api/meals/open")); // in your own browser, so its links open there too
     shelf.replaceChildren(...[...m.list].sort((a, b) => !!b.early - !!a.early || !!b.pot - !!a.pot).map(x => {
       const c = el(m.url ? "button" : "div", "meal"), pic = el("div", "meal-pic"), text = el("div", "meal-text"); c.title = m.url ? "Open your Recipe Box" : x.title; if (m.url) c.onclick = open;
       const pot = () => { const s = svg("svg", { viewBox: "0 0 16 16", "aria-hidden": "true" }); s.append(svg("path", { d: POT })); return s; };

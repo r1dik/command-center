@@ -215,6 +215,22 @@ func (a *App) lookMeals(port int) (string, error) {
 	return fmt.Sprintf("http://%s/?look=%s", d.ln.Addr(), d.key), nil
 }
 
+var openInBrowser = openPage // the tests put their own here
+
+// openMeals opens the Recipe Box in the browser Windows uses for links. In the dashboard's own window
+// its links would open in Edge. The address is the one that was found, never one from the page.
+func (a *App) openMeals() error {
+	u, err := url.Parse(strings.TrimRight(a.mealsNow().URL, "/") + "/")
+	if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
+		return errors.New("your Recipe Box hasn't been found yet")
+	}
+	if a.demo {
+		return nil
+	}
+	u.RawQuery, u.Fragment = "", "this-week"
+	return openInBrowser(u.String())
+}
+
 // mealsOver shuts the door, and says what went wrong if nothing came.
 func (a *App) mealsOver(key string) {
 	d := &a.meals

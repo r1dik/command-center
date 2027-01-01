@@ -2,8 +2,10 @@ package main
 
 import (
 	"encoding/binary"
+	"fmt"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"unsafe"
 )
@@ -77,4 +79,15 @@ func launch(path string, options []string) error {
 		return err
 	}
 	return c.Process.Release()
+}
+
+// openPage opens a web address in the default browser.
+func openPage(u string) error {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	pRoInit.Call(0)
+	if r, _, err := pShellExecute.Call(0, wideText("open"), wideText(u), 0, 0, 1); r <= 32 {
+		return fmt.Errorf("Windows couldn't open your browser: %w", err)
+	}
+	return nil
 }

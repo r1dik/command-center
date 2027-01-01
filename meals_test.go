@@ -182,3 +182,18 @@ func TestBringNew(t *testing.T) {
 		t.Errorf("undone: %+v", a.cfg.Panels)
 	}
 }
+
+func TestOpenMeals(t *testing.T) {
+	t.Setenv("COMMAND_CENTER_DIR", t.TempDir())
+	was, opened := openInBrowser, ""
+	defer func() { openInBrowser = was }()
+	openInBrowser = func(u string) error { opened = u; return nil }
+	a := newApp(defaultConfig(), false)
+	for in, want := range map[string]string{"": "", "file:///c:/x.exe": "", "calc.exe": "", "http://box:8095": "http://box:8095/#this-week", "https://box/r/?a=b": "https://box/r/#this-week"} {
+		opened = ""
+		a.changeMeals(func(m *Meals) { m.URL = in })
+		if err := a.openMeals(); opened != want || (err == nil) != (want != "") {
+			t.Errorf("%q opened %q: %v", in, opened, err)
+		}
+	}
+}

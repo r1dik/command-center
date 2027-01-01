@@ -169,6 +169,7 @@ func (a *App) handler(port int) http.Handler {
 	post("/api/remove/{id}", func(r *http.Request) (any, error) { return nil, a.removePanel(r.PathValue("id")) })
 	post("/api/sniff/{drive}", func(r *http.Request) (any, error) { return nil, a.sniff(r.PathValue("drive")) })
 	post("/api/start-app/{name}", func(r *http.Request) (any, error) { return nil, a.startApp(r.PathValue("name")) })
+	post("/api/meals/open", func(*http.Request) (any, error) { return nil, a.openMeals() })
 	post("/api/play", func(r *http.Request) (any, error) {
 		var in struct{ Video string }
 		if json.NewDecoder(r.Body).Decode(&in) != nil || in.Video == "" {
