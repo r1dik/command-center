@@ -419,6 +419,7 @@ MAKE.mixer = (p, body, live) => {
 };
 
 // ---- up next ----
+function playMark() { const s = svg("svg", { viewBox: "0 0 16 16", class: "play-mark", "aria-hidden": "true" }); s.append(svg("circle", { cx: 8, cy: 8, r: 7.5 }), svg("path", { d: "M6.3 4.8v6.4L11.5 8z" })); return s; }
 MAKE.upnext = (p, body) => {
   let was = "";
   return st => {
@@ -426,10 +427,15 @@ MAKE.upnext = (p, body) => {
     if (!st.upNext?.length) { body.replaceChildren(el("p", "empty", st.upNextNote || "Checking")); return; }
     const shelf = el("div", "shelf"); shelf.tabIndex = 0; shelf.setAttribute("aria-label", "Up next");
     for (const n of st.upNext) {
-      const card = el("article"), pic = el("div", "pic"), text = el("div"); card.title = n.title;
+      const card = el(n.video ? "button" : "div", "card"), pic = el("div", "pic"), text = el("div", "what-next"); card.title = n.video ? "Play " + n.title : n.title;
       if (n.poster) { const i = el("img"); i.alt = ""; i.loading = "lazy"; i.referrerPolicy = "no-referrer"; i.onerror = () => i.remove(); i.src = n.poster; pic.append(i); }
       if (n.percent) { const b = el("div", "bar"), f = el("i"); f.style.width = Math.min(100, n.percent) + "%"; b.append(f); pic.append(b); }
       text.append(el("b", "", n.title), el("span", "", n.line), el("span", n.new ? "fresh" : "", n.detail)); card.append(pic, text); shelf.append(card);
+      if (!n.video) continue; pic.append(playMark());
+      card.onclick = attempt(async () => {
+        if ($(".opening", shelf)) return; const line = text.children[1], was = line.textContent; card.classList.add("opening"); line.textContent = "Opening";
+        try { await post("/api/play", { video: n.video }); toast(`Playing ${[n.title, n.line.split(/,| and /)[0]].filter(Boolean).join(", ")} in your media app`); } finally { card.classList.remove("opening"); line.textContent = was; }
+      });
     }
     shelf.onwheel = e => { if (!e.deltaX) { e.preventDefault(); shelf.scrollLeft += e.deltaY; } };
     body.replaceChildren(shelf);

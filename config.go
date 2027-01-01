@@ -83,6 +83,7 @@ type Config struct {
 	MoveApps       map[string]bool   `json:"moveApps,omitempty"`      // changes to the usual list, by program
 	IgnoredChecks  []string          `json:"ignoredChecks,omitempty"` // see setup.go
 	TilesSeen      bool              `json:"tilesSeen,omitempty"`     // the offer to fold panels was answered
+	Player         string            `json:"player,omitempty"`        // where the media app is, see play.go
 	PagesByHand    bool              `json:"pagesByHand,omitempty"`   // a game that starts leaves the dashboard as it is
 }
 

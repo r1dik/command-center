@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"os/exec"
+	"regexp"
 	"time"
 )
 
@@ -90,3 +91,7 @@ func showHelperPage(u string) error { fmt.Println(u); return nil }
 func ownPID() uint32                    { return 0 }
 func askToClose([]running) (int, error) { return 0, errors.New("windows only") }
 func endPrograms([]running) error       { return errors.New("windows only") }
+
+func programPath(uint32) string                       { return "" }
+func playerAtSignIn() string                          { return "" }
+func bringForward(*regexp.Regexp, time.Duration) bool { return false }
