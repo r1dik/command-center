@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -56,4 +57,27 @@ func TestScreenGame(t *testing.T) {
 	ps[0].created++
 	work(0, 0)
 	look("the game closed and its id was used again", 0)
+}
+
+// TestScreenIsGame is about slower updates: a film or the dashboard itself shouldn't cause them.
+func TestScreenIsGame(t *testing.T) {
+	known := map[string]bool{"vlc.exe": true}
+	for _, c := range []struct {
+		names string
+		want  bool
+	}{
+		{"Stream Player.exe", false}, {"msedge.exe", false}, {"msedge.exe,Stream Player.exe", false}, {"explorer.exe,stremio.exe", false},
+		{"RacingGame.exe", true}, {"Stream Player.exe,RacingGame.exe", true}, {"vlc.exe", true}, {"", true}, {"explorer.exe", true},
+	} {
+		if got := screenIsGame(strings.Split(c.names, ","), known); got != c.want {
+			t.Errorf("%q: %v", c.names, got)
+		}
+	}
+	var s screenGame
+	if g, ok := s.look([]running{{pid: 9, name: "Stream Player.exe", used: 1e9}}, []uint32{9}, nil, time.Now()); ok {
+		t.Error("the media app counts as a game", g)
+	}
+	if l := mergeGames(nil, []string{`C:\Apps\Stream Player\Stream Player.exe`}, time.Time{}); len(l) != 0 {
+		t.Error("Windows remembers it as a game, and so does the list", l)
+	}
 }

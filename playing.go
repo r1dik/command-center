@@ -77,6 +77,47 @@ func (s *screenGame) look(ps []running, full []uint32, known map[string]bool, at
 	return s.game, s.game.pid != 0
 }
 
+// screenIsGame says whether what fills a screen is a game, going by the programs' names. Windows
+// only says that something does, and that can be a film or this dashboard. When none of the names
+// explains it, it counts as a game, so updates slow down to be safe.
+func screenIsGame(names []string, known map[string]bool) bool {
+	other := false
+	for _, n := range names {
+		if maybeGame(n, known) {
+			return true
+		}
+		other = other || n != "" && !windowsOwn.MatchString(n)
+	}
+	return !other
+}
+
+// screenNames remembers which program a window belongs to, so the list of programs is only read
+// when a new one fills a screen.
+type screenNames struct {
+	mu    sync.Mutex
+	names map[uint32]string
+	at    time.Time
+}
+
+func (s *screenNames) of(pids []uint32) (out []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, p := range pids {
+		if _, ok := s.names[p]; !ok || time.Since(s.at) > time.Minute { // Windows uses ids again
+			all := processMap()
+			s.at, s.names = time.Now(), map[uint32]string{}
+			for _, q := range pids {
+				s.names[q] = all[q]
+			}
+			break
+		}
+	}
+	for _, p := range pids {
+		out = append(out, s.names[p])
+	}
+	return out
+}
+
 const unixEpoch = 116444736000000000 // 1970 on the clock Windows counts from, in units of 100 ns
 
 func (s *screenGame) has() bool {

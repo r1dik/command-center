@@ -28,7 +28,8 @@ func hideWindow(*exec.Cmd)           {}
 func startsWithWindows() bool        { return false }
 func setStartWithWindows(bool) error { return errors.New("windows only") }
 
-func processNames() []string { return nil }
+func processNames() []string        { return nil }
+func processMap() map[uint32]string { return nil }
 
 func protect(b []byte) ([]byte, error)   { return b, nil }
 func unprotect(b []byte) ([]byte, error) { return b, nil }

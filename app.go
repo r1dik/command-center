@@ -127,6 +127,7 @@ type App struct {
 	mover    mover
 	slow     slowWatch
 	screen   screenGame
+	names    screenNames
 	checking sync.Mutex // one setup check at a time
 	remote   *remoteDoor
 }
@@ -250,7 +251,18 @@ func (a *App) isGaming(mode string) bool {
 	case "off":
 		return false
 	}
-	return !a.demo && fullscreenApp()
+	if a.demo || !fullscreenApp() {
+		return false
+	}
+	if _, ok := a.runningGame(); ok {
+		return true
+	}
+	return screenIsGame(a.names.of(fullWindows()), gameExes(a.config(), a.foundNow()))
+}
+
+// isBusy also counts a film or anything else that fills a screen.
+func (a *App) isBusy(mode string) bool {
+	return mode == "on" || mode != "off" && !a.demo && fullscreenApp()
 }
 
 func (a *App) run() {
