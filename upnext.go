@@ -21,10 +21,17 @@ type UpNext struct {
 	Poster  string  `json:"poster,omitempty"`
 	Percent float64 `json:"percent,omitempty"`
 	New     bool    `json:"new,omitempty"`
+
+	// What the media app needs to play it, see play.go.
+	Video string `json:"video,omitempty"`
+	Meta  string `json:"meta,omitempty"`
+	Kind  string `json:"kind,omitempty"` // movie, series or what an addon calls it
 }
 
 type trackerVideo struct {
 	MetaID   string  `json:"meta_id"`
+	VideoID  string  `json:"video_id"`
+	Type     string  `json:"type"`
 	Name     string  `json:"name"`  // new episodes: the show
 	Title    string  `json:"title"` // partway through: the show or movie
 	Poster   string  `json:"poster"`
@@ -121,7 +128,7 @@ func upNext(fresh, partway, watching []trackerVideo, now time.Time) []UpNext {
 		if n > 1 {
 			line = fmt.Sprintf("%s and %d more", line, n-1)
 		}
-		u := UpNext{Title: v.Name, Line: line, Detail: since(v.Released, now), Poster: safePoster(v.Poster), New: true}
+		u := UpNext{Title: v.Name, Line: line, Detail: since(v.Released, now), Poster: safePoster(v.Poster), New: true, Video: first.VideoID, Meta: first.MetaID, Kind: first.Type}
 		if started[v.MetaID] && len(watched) < upNextWatched {
 			watched = append(watched, u)
 		} else {
@@ -134,7 +141,7 @@ func upNext(fresh, partway, watching []trackerVideo, now time.Time) []UpNext {
 			continue
 		}
 		seen[v.MetaID] = true
-		u := UpNext{Title: v.Title, Line: episodeLine(v), Detail: left(v), Poster: safePoster(v.Poster), Percent: v.Percent}
+		u := UpNext{Title: v.Title, Line: episodeLine(v), Detail: left(v), Poster: safePoster(v.Poster), Percent: v.Percent, Video: v.VideoID, Meta: v.MetaID, Kind: v.Type}
 		if hasNew[v.MetaID] {
 			u.Line += ", new episode out"
 		}

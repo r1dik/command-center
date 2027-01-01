@@ -414,7 +414,7 @@ func (a *App) wallpaperLoop() {
 	f := &wallpaperFinder{photos: true}
 	for {
 		cfg := a.config()
-		gaming := a.isGaming(cfg.GameMode)
+		gaming := a.isBusy(cfg.GameMode) // a photo during a film could make it stutter
 		switch {
 		case cfg.Background == "off":
 			f.forget()

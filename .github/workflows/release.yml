@@ -1,4 +1,4 @@
-name: Check tiles
+name: Temporary check
 on:
   push:
     branches: [bound-check]
@@ -15,11 +15,10 @@ jobs:
           gh repo clone $env:GITHUB_REPOSITORY . -- --quiet
           git checkout --quiet $env:GITHUB_SHA
           go vet .
-          go test -run "^(TestTile.*|TestTools|TestAccess|TestUpgrade|TestFitBlank)$" .
+          go test -v -run "^(TestPlayNext|TestAskPlayer|TestOpenPlayer|TestScreen.*|TestBoundSecondScreen)$" .
   look:
-    strategy: { fail-fast: false, matrix: { part: [shrink, all] } }
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     env: { GOTOOLCHAIN: local, GH_TOKEN: "${{ github.token }}" }
     defaults: { run: { shell: pwsh } }
     steps:
@@ -27,4 +26,4 @@ jobs:
           gh repo clone $env:GITHUB_REPOSITORY . -- --quiet
           git checkout --quiet $env:GITHUB_SHA
           go build -o new.exe .
-          node tmpci/shot.mjs ${{ matrix.part }}
+          node tmpci/shot.mjs

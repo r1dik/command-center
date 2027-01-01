@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"os/exec"
+	"regexp"
 	"time"
 )
 
@@ -28,7 +29,8 @@ func hideWindow(*exec.Cmd)           {}
 func startsWithWindows() bool        { return false }
 func setStartWithWindows(bool) error { return errors.New("windows only") }
 
-func processNames() []string { return nil }
+func processNames() []string        { return nil }
+func processMap() map[uint32]string { return nil }
 
 func protect(b []byte) ([]byte, error)   { return b, nil }
 func unprotect(b []byte) ([]byte, error) { return b, nil }
@@ -89,3 +91,7 @@ func showHelperPage(u string) error { fmt.Println(u); return nil }
 func ownPID() uint32                    { return 0 }
 func askToClose([]running) (int, error) { return 0, errors.New("windows only") }
 func endPrograms([]running) error       { return errors.New("windows only") }
+
+func programPath(uint32) string                       { return "" }
+func playerAtSignIn() string                          { return "" }
+func bringForward(*regexp.Regexp, time.Duration) bool { return false }

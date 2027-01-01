@@ -111,7 +111,15 @@ func TestBoundSecondScreen(t *testing.T) {
 	sees("an ordinary window, maximized", nil)
 	begin("SnippingTool.exe", "nonstop", "full")
 	sees("a screen tool", nil)
+	begin("Stream Player.exe", "nonstop", "full")
+	sees("a media app", nil)
+	if a.isGaming("auto") || !a.isBusy("auto") {
+		t.Error("a media app slows the dashboard down")
+	}
 	film := begin("Film.exe", "idle", "full")
+	if !a.isGaming("auto") {
+		t.Error("an unknown program that fills a screen should count as a game")
+	}
 	sees("a film", film)
 	game := begin("RacingGame.exe", "nonstop", "full")
 	sees("a game next to it", game)

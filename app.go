@@ -124,15 +124,21 @@ type App struct {
 	found   []FoundGame
 	foundAt time.Time
 
-	mover    mover
-	slow     slowWatch
-	screen   screenGame
+	mover  mover
+	slow   slowWatch
+	screen screenGame
+	names  screenNames
+
+	playing    sync.Mutex // one title at a time
+	playerPort int
+	playerSeen bool // the media app was open at the last look; only checkGames uses it
+
 	checking sync.Mutex // one setup check at a time
 	remote   *remoteDoor
 }
 
 func newApp(cfg *Config, demo bool) *App {
-	return &App{cfg: cfg, demo: demo, remote: newRemote(), history: map[string][]Point{}, subs: map[chan []byte]struct{}{},
+	return &App{cfg: cfg, demo: demo, playerPort: playerPort, remote: newRemote(), history: map[string][]Point{}, subs: map[chan []byte]struct{}{},
 		quit: make(chan struct{}), mediaCmd: make(chan mediaOrder), mixerCmd: make(chan mixerOrder), mixerWake: make(chan struct{}, 1), upNextWake: make(chan struct{}, 1), wallWake: make(chan struct{}, 1), colorWake: make(chan struct{}, 1), clearWake: make(chan struct{}, 1), osrsWake: make(chan struct{}, 1), state: State{Agent: "off", Metrics: map[string]float64{}, Services: []ServiceState{}, Containers: []Container{}, Games: []GameState{}, Servers: []GameServer{}, Mixer: []Channel{}, UpNext: []UpNext{}}}
 }
 
@@ -250,7 +256,18 @@ func (a *App) isGaming(mode string) bool {
 	case "off":
 		return false
 	}
-	return !a.demo && fullscreenApp()
+	if a.demo || !fullscreenApp() {
+		return false
+	}
+	if _, ok := a.runningGame(); ok {
+		return true
+	}
+	return screenIsGame(a.names.of(fullWindows()), gameExes(a.config(), a.foundNow()))
+}
+
+// isBusy also counts a film or anything else that fills a screen.
+func (a *App) isBusy(mode string) bool {
+	return mode == "on" || mode != "off" && !a.demo && fullscreenApp()
 }
 
 func (a *App) run() {
@@ -342,7 +359,8 @@ func (a *App) probeLoop() {
 		a.latest, a.helperVersion = release{Tag: "v9.0.0"}, "9.0.0"
 		a.state.Mixer = []Channel{{ID: "", Name: "Overall", Volume: 72, Active: true, Recent: true}, {ID: "game.exe", Name: "Some game", Volume: 55, Active: true, Game: true, Recent: true}, {ID: "discord.exe", Name: "Discord", Volume: 90, Active: true, Recent: true},
 			{ID: "firefox.exe", Name: "Firefox", Volume: 100, Muted: true, Recent: true}, {ID: "launcher.exe", Name: "Launcher", Volume: 100}, {ID: "spotify.exe", Name: "Spotify", Volume: 34, Active: true, Recent: true}, {ID: "system", Name: "System sounds", Volume: 20}}
-		a.state.UpNext = []UpNext{{"A show with new episodes", "S2 E5 and 1 more", "New today", "", 0, true}, {"Another show", "S1 E9", "New 3 days ago", "", 0, true}, {"A movie", "", "1 h 12 min left", "", 38, false}, {"A long-running series", "S4 E11", "9 min left", "", 79, false}, {"One more", "S1 E2", "20 min left", "", 15, false}}
+		a.state.UpNext = []UpNext{{Title: "A show with new episodes", Line: "S2 E5 and 1 more", Detail: "New today", New: true, Video: "demo:2:5"}, {Title: "Another show", Line: "S1 E9", Detail: "New 3 days ago", New: true, Video: "demo2:1:9"}, {Title: "A movie", Detail: "1 h 12 min left", Percent: 38, Video: "demo3"},
+			{Title: "A long-running series", Line: "S4 E11", Detail: "9 min left", Percent: 79, Video: "demo4:4:11"}, {Title: "One more", Line: "S1 E2", Detail: "20 min left", Percent: 15, Video: "demo5:1:2"}}
 		a.state.Agent = "ok"
 		a.state.Servers = []GameServer{{"1", "Survival", "Minecraft", "up", "2 of 20 players", 2, 20}, {"2", "Creative", "Minecraft", "down", "Stopped", 0, 20}, {"3", "Test server", "Minecraft", "busy", "Starting", 0, 10}}
 		for _, g := range a.cfg.Games {
@@ -431,6 +449,7 @@ func (a *App) checkGames(client *http.Client, cfg Config) {
 		running[strings.ToLower(n)] = true
 	}
 	a.respell(names)
+	a.rememberPlayer(names)
 	out := make([]GameState, len(cfg.Games))
 	for i, g := range cfg.Games {
 		out[i] = GameState{Name: g.Name, URL: g.URL, Ready: true}
