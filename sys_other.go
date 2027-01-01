@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"net/netip"
 	"os/exec"
 	"regexp"
 	"time"
@@ -95,3 +96,6 @@ func endPrograms([]running) error       { return errors.New("windows only") }
 func programPath(uint32) string                       { return "" }
 func playerAtSignIn() string                          { return "" }
 func bringForward(*regexp.Regexp, time.Duration) bool { return false }
+
+func pingOnce(netip.Addr, int, time.Duration) echo { return echo{} }
+func defaultRoute() (netip.Addr, bool)             { return netip.Addr{}, false }

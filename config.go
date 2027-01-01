@@ -10,11 +10,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
 const (
-	configVer = 6
+	configVer = 7
 	gridCols  = 24
 	gridRows  = 12
 	maxPanels = 40
@@ -75,7 +76,8 @@ type Config struct {
 	TrackerKey     []byte            `json:"trackerKey,omitempty"` // encrypted by Windows for this user account
 	Services       []Service         `json:"services"`
 	Games          []Game            `json:"games"`
-	Apps           map[string]string `json:"apps,omitempty"` // the program behind each page on this PC, see launch.go
+	Apps           map[string]string `json:"apps,omitempty"`      // the program behind each page on this PC, see launch.go
+	RecipeURL      string            `json:"recipeUrl,omitempty"` // see meals.go; empty to look for it
 	Panels         []Panel           `json:"panels"`
 	Cores          map[string]string `json:"cores,omitempty"`         // game name to cache or fast, see cores.go
 	CoreGames      []Game            `json:"coreGames,omitempty"`     // games with chosen cores and no page of their own
@@ -215,10 +217,43 @@ func loadConfig() (*Config, error) {
 	}
 	if c.Ver < 6 { // 0.7 added Old School RuneScape
 		addOSRS(c)
-		c.Ver = configVer
+		c.Ver = 6
 		return c, writeJSON(configPath(), c)
 	}
-	return c, nil
+	return c, nil // the rest is in bringNew
+}
+
+// bringNew is what 0.12 changes: Old School RuneScape waits behind its button, and the internet and
+// this week's meals take blank space, if there is enough. Undo takes it all back.
+func (a *App) bringNew() error {
+	if a.config().Ver >= 7 {
+		return nil
+	}
+	if err := a.changePanels(func(ps []Panel) ([]Panel, error) { return withNew(setOnButton(ps, true)), nil }); err != nil {
+		return err
+	}
+	return a.changeConfig(func(c *Config) error { c.Ver = 7; return nil })
+}
+
+func withNew(ps []Panel) []Panel {
+	net, meals := Panel{ID: "internet", Type: "internet", Title: "Internet"}, Panel{ID: "meals", Type: "meals", Title: "This week's meals"}
+	if slices.ContainsFunc(ps, func(p Panel) bool {
+		return p.ID == net.ID || p.ID == meals.ID || p.Type == net.Type || p.Type == meals.Type
+	}) || len(ps)+2 > maxPanels {
+		return ps
+	}
+	both := Panel{}
+	if fitBlank(&both, ps, 12, 24, 3, 6) {
+		net.moveTo(Spot{both.Col, both.Row, both.W / 2, both.H})
+		meals.moveTo(Spot{both.Col + both.W/2, both.Row, both.W - both.W/2, both.H})
+		return append(ps, net, meals)
+	}
+	for _, p := range []*Panel{&meals, &net} {
+		if fitBlank(p, ps, 5, 12, 3, 6) {
+			ps = append(ps, *p)
+		}
+	}
+	return ps
 }
 
 var (
@@ -290,18 +325,21 @@ func checkPanel(p *Panel) error {
 		if p.Type == "chart" && len(p.Metrics) > 3 {
 			return errors.New("a chart takes at most 3 metrics; add a second chart for more")
 		}
-	case "services", "containers", "clock", "game", "amp", "media", "mixer", "upnext", "osrs", "tile":
+	case "services", "containers", "clock", "game", "amp", "media", "mixer", "upnext", "osrs", "internet", "tile":
 	case "note":
 		if p.Text == "" {
 			return errors.New("a note panel needs text")
 		}
-	case "web":
+	case "web", "meals":
+		if p.Type == "meals" && p.URL == "" {
+			break
+		}
 		u, err := url.Parse(p.URL)
 		if err != nil || u.Host == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") {
-			return errors.New("a web panel needs an http(s) url")
+			return fmt.Errorf("a %s panel needs an http(s) url", p.Type)
 		}
 		if isLoopbackHost(u.Hostname()) {
-			return errors.New("a web panel can't point at this PC itself")
+			return fmt.Errorf("a %s panel can't point at this PC itself", p.Type)
 		}
 	case "custom":
 		if p.HTML == "" {

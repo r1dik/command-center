@@ -274,7 +274,7 @@ func TestUpgrade(t *testing.T) {
 	{"id":"load","type":"chart","col":1,"row":7,"w":9,"h":6,"metrics":["gpu.usage"]},{"id":"server","type":"meters","col":15,"row":9,"w":5,"h":4,"metrics":["oldbox.cpu"]},
 	{"id":"containers","type":"containers","col":20,"row":5,"w":5,"h":8},{"id":"gpu-power","type":"chart","col":11,"row":1,"w":4,"h":6,"metrics":["gpu.power"]}]}`), 0o600)
 	c, err := loadConfig()
-	if err != nil || c.UIToken != "u" || c.AgentToken != "keep" || len(c.Services) != 1 || len(c.Games) != 0 || c.Ver != configVer || len(c.Panels) != 10 || indexPanel(c.Panels, "now-playing") >= 0 {
+	if err != nil || c.UIToken != "u" || c.AgentToken != "keep" || len(c.Services) != 1 || len(c.Games) != 0 || c.Ver != 6 || len(c.Panels) != 10 || indexPanel(c.Panels, "now-playing") >= 0 {
 		t.Fatalf("%v %+v", err, c)
 	}
 	for id, want := range map[string][2]int{"games": {10, 7}, "server": {15, 9}, "amp": {10, 10}} {

@@ -72,8 +72,10 @@ type State struct {
 	Update        *UpdateState       `json:"update,omitempty"`
 	Version       string             `json:"version"`
 	Helper        string             `json:"helperVersion,omitempty"`
-	Bound         *Bound             `json:"bound,omitempty"`   // what holds the running game back
-	Setup         []SetupItem        `json:"setup,omitempty"`   // settings that cost speed, see setup.go
+	Bound         *Bound             `json:"bound,omitempty"` // what holds the running game back
+	Setup         []SetupItem        `json:"setup,omitempty"` // settings that cost speed, see setup.go
+	Internet      *Internet          `json:"internet,omitempty"`
+	Meals         *Meals             `json:"meals,omitempty"`
 	Cleared       *Cleared           `json:"cleared,omitempty"` // background programs moved for a game, see clear.go
 	Gaming        bool               `json:"gaming"`
 	Interval      int                `json:"interval"`
@@ -132,6 +134,8 @@ type App struct {
 	playing    sync.Mutex // one title at a time
 	playerPort int
 	playerSeen bool // the media app was open at the last look; only checkGames uses it
+
+	meals mealDoor
 
 	checking sync.Mutex // one setup check at a time
 	remote   *remoteDoor
@@ -308,7 +312,7 @@ func (a *App) tick(m map[string]float64, gpu string, gaming bool, interval time.
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for k, v := range a.state.Metrics { // slower sources are merged in from the probe loop
-		if strings.HasPrefix(k, "server.") || strings.HasPrefix(k, "fan.") || (k == "cpu.temp" && !a.demo) {
+		if strings.HasPrefix(k, "server.") || strings.HasPrefix(k, "fan.") || strings.HasPrefix(k, "net.") || (k == "cpu.temp" && !a.demo) {
 			m[k] = v
 		}
 	}
@@ -361,6 +365,7 @@ func (a *App) probeLoop() {
 			{ID: "firefox.exe", Name: "Firefox", Volume: 100, Muted: true, Recent: true}, {ID: "launcher.exe", Name: "Launcher", Volume: 100}, {ID: "spotify.exe", Name: "Spotify", Volume: 34, Active: true, Recent: true}, {ID: "system", Name: "System sounds", Volume: 20}}
 		a.state.UpNext = []UpNext{{Title: "A show with new episodes", Line: "S2 E5 and 1 more", Detail: "New today", New: true, Video: "demo:2:5"}, {Title: "Another show", Line: "S1 E9", Detail: "New 3 days ago", New: true, Video: "demo2:1:9"}, {Title: "A movie", Detail: "1 h 12 min left", Percent: 38, Video: "demo3"},
 			{Title: "A long-running series", Line: "S4 E11", Detail: "9 min left", Percent: 79, Video: "demo4:4:11"}, {Title: "One more", Line: "S1 E2", Detail: "20 min left", Percent: 15, Video: "demo5:1:2"}}
+		a.state.Internet, a.state.Meals = demoInternet(time.Now()), demoMeals(time.Now())
 		a.state.Agent = "ok"
 		a.state.Servers = []GameServer{{"1", "Survival", "Minecraft", "up", "2 of 20 players", 2, 20}, {"2", "Creative", "Minecraft", "down", "Stopped", 0, 20}, {"3", "Test server", "Minecraft", "busy", "Starting", 0, 10}}
 		for _, g := range a.cfg.Games {

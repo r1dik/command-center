@@ -15,7 +15,7 @@ jobs:
           gh repo clone $env:GITHUB_REPOSITORY . -- --quiet
           git checkout --quiet $env:GITHUB_SHA
           go vet .
-          go test -v -run "^(TestPlayNext|TestAskPlayer|TestOpenPlayer|TestScreen.*|TestBoundSecondScreen)$" .
+          go test -v -run "^(TestPingOnce|TestInternet.*|TestMeals|TestFindRecipeBox|TestBringNew)$" .
   look:
     runs-on: windows-latest
     timeout-minutes: 12

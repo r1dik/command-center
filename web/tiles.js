@@ -6,7 +6,7 @@ const pop = { open: "", layers: new Map(), at: 0, spot: null };
 const folded = () => layout.panels.filter(p => p.type === "tile" && !p.in);
 const inTile = id => layout.panels.filter(p => p.in === id);
 // Panels in a closed tile aren't drawn, so they cost nothing.
-const resting = p => !!p.in && p.in !== pop.open;
+const resting = p => p.in === "~" ? !document.body.classList.contains("osrs-open") : !!p.in && p.in !== pop.open;
 
 // ---- what a tile says ----
 function tileFacts(p, st) {
@@ -20,6 +20,7 @@ function tileFacts(p, st) {
   const drives = Object.keys(m).filter(k => k.startsWith("disk.") && keys.some(q => q === k || q.endsWith("*") && k.startsWith(q.slice(0, -1)))).sort((a, b) => m[b] - m[a]);
   for (const k of drives) if (m[k] >= 85) bad.push(`Drive ${k[5].toUpperCase()} is ${m[k] >= 95 ? "almost full" : "filling up"}`);
   if (drives.length && !bad.length) good.push("Drives have room");
+  if (has("internet") && st.internet) { const n = st.internet; n.state === "down" ? bad.push(n.says) : n.state === "ok" && good.push("Internet works"); }
   let server = false;
   if (has("services")) { for (const s of st.services || []) if (!s.up) bad.push(`${s.name} is down`); if (st.services?.length) { server = true; good.push(count(st.services.length, "service")); } }
   if (has("containers") || has("amp")) {
@@ -64,7 +65,8 @@ function placeRoom() {
   const on = !!pop.open, r = on && roomFor(), layer = on && pop.layers.get(pop.open); document.body.classList.toggle("pop-open", on); document.body.classList.toggle("pop-whole", on && !!r.whole);
   if (!on) g.style.scrollbarGutter = ""; else if (bar) g.style.scrollbarGutter = "stable";
   if (on) { put(layer.room, r); layer.layer.style.paddingRight = 20 + bar + "px"; }
-  for (const p of layout.panels) if (!p.in) live.get(p.id)?.node.classList.toggle("under", on && (p.row > 12 || hit(p, r))); // nothing shines through
+  const over = placeOSRS();
+  for (const p of layout.panels) if (!p.in) live.get(p.id)?.node.classList.toggle("under", on && (p.row > 12 || hit(p, r)) || !!over && hit(p, over)); // nothing shines through
   aroundPanels(); placeShrink();
 }
 // The same click opens and shrinks. A double click counts as one.
@@ -126,7 +128,7 @@ addEventListener("keydown", e => {
   openTile("");
 });
 function placeAgain() { placeRoom(); if (pop.open) { pop.spot = findSpot(pop.open); placeShrink(); } }
-addEventListener("resize", () => { if (pop.open) placeAgain(); });
+addEventListener("resize", () => { if (pop.open || document.body.classList.contains("osrs-open")) placeAgain(); });
 
 // ---- the offer after the update, and Settings ----
 function tileOffer() {
@@ -136,7 +138,7 @@ function tileOffer() {
   yes.onclick = attempt(() => post("/api/tiles", ts.map(t => ({ ...t, folded: true })))); no.onclick = attempt(() => post("/api/tiles-seen")); pick.onclick = () => { openTab($("#tab-tiles")); $("#open-settings").click(); };
   acts.append(yes, pick, no); box.replaceChildren(text, acts);
 }
-const nameOf = p => p.title || { services: "Services", containers: "Containers", amp: "AMP servers", upnext: "Up next", clock: "Clock", note: "Note" }[p.type] || p.id;
+const nameOf = p => p.title || { services: "Services", containers: "Containers", amp: "AMP servers", upnext: "Up next", internet: "Internet", meals: "This week's meals", clock: "Clock", note: "Note" }[p.type] || p.id;
 function tileForm() {
   const can = layout.panels.filter(p => !["tile", "media", "mixer", "game", "osrs"].includes(p.type)), box = $("#tile-rows");
   box.replaceChildren(...layout.tiles.map(t => {

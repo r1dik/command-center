@@ -288,7 +288,7 @@ func TestOSRSPanel(t *testing.T) {
 	c.Ver, c.Panels = 5, c.Panels[:i]
 	writeJSON(configPath(), c)
 	c, err := loadConfig()
-	if err != nil || c.Ver != configVer || indexPanel(c.Panels, "osrs") < 0 {
+	if err != nil || c.Ver != 6 || indexPanel(c.Panels, "osrs") < 0 {
 		t.Fatal(c, err)
 	}
 	c.Panels = c.Panels[:i]

@@ -131,6 +131,17 @@ func (a *App) handler(port int) http.Handler {
 	post("/api/layout", a.postLayout)
 	post("/api/tiles", a.postTiles)
 	post("/api/tiles-seen", func(*http.Request) (any, error) { return nil, a.tilesSeen() })
+	post("/api/meals/look", func(*http.Request) (any, error) {
+		u, err := a.lookMeals(port)
+		return obj{"url": u}, err
+	})
+	post("/api/osrs/on-button", func(r *http.Request) (any, error) {
+		var in struct{ On bool }
+		if json.NewDecoder(r.Body).Decode(&in) != nil {
+			return nil, errors.New("couldn't read that")
+		}
+		return nil, a.changePanels(func(ps []Panel) ([]Panel, error) { return setOnButton(ps, in.On), nil })
+	})
 	post("/api/osrs/tick", func(r *http.Request) (any, error) {
 		var o osrsOrder
 		if json.NewDecoder(r.Body).Decode(&o) != nil {
@@ -318,6 +329,7 @@ type settings struct {
 	AgentURL       string            `json:"agentUrl"`
 	AgentToken     string            `json:"agentToken,omitempty"` // write-only
 	HasToken       bool              `json:"hasToken"`
+	RecipeURL      string            `json:"recipeUrl"`
 	TrackerURL     string            `json:"trackerUrl"`
 	TrackerKey     string            `json:"trackerKey,omitempty"` // write-only
 	HasTracker     bool              `json:"hasTrackerKey"`
@@ -339,7 +351,7 @@ func (a *App) getSettings(w http.ResponseWriter, r *http.Request) {
 	c := a.config()
 	w.Header().Set("Content-Type", "application/json")
 	cores, openPages := a.coreSettings(), !c.PagesByHand
-	json.NewEncoder(w).Encode(settings{c.GameMode, c.OffVCache, c.SoftRender, startsWithWindows(), c.LHMURL, c.Sniffer, &c.Colors, colorProfiles(), colorScreens(), c.AgentURL, "", c.AgentToken != "", c.TrackerURL, "", len(c.TrackerKey) > 0, c.Background, c.BackgroundFrom, wallpaperChoices(), c.SolidBlur, c.SolidClear, mutedPrograms(c), c.Services, c.Games, &cores, a.clearSettings(), a.osrsFolderNow(), &openPages})
+	json.NewEncoder(w).Encode(settings{c.GameMode, c.OffVCache, c.SoftRender, startsWithWindows(), c.LHMURL, c.Sniffer, &c.Colors, colorProfiles(), colorScreens(), c.AgentURL, "", c.AgentToken != "", c.RecipeURL, c.TrackerURL, "", len(c.TrackerKey) > 0, c.Background, c.BackgroundFrom, wallpaperChoices(), c.SolidBlur, c.SolidClear, mutedPrograms(c), c.Services, c.Games, &cores, a.clearSettings(), a.osrsFolderNow(), &openPages})
 }
 
 func (a *App) postSettings(r *http.Request) (any, error) {
@@ -364,7 +376,7 @@ func (a *App) postSettings(r *http.Request) (any, error) {
 			return nil, err
 		}
 	}
-	for _, u := range []string{s.LHMURL, s.AgentURL, s.TrackerURL} {
+	for _, u := range []string{s.LHMURL, s.AgentURL, s.TrackerURL, s.RecipeURL} {
 		if u != "" {
 			if err := checkService(Service{"Address", u}); err != nil || strings.HasPrefix(u, "tcp:") {
 				return nil, fmt.Errorf("%q isn't a valid http address", u)
@@ -381,6 +393,7 @@ func (a *App) postSettings(r *http.Request) (any, error) {
 			return nil, errors.New("Windows couldn't encrypt the media tracker key")
 		}
 	}
+	newRecipes := false
 	err := a.changeConfig(func(c *Config) error {
 		if err := setGameMode(c, s.GameMode); err != nil {
 			return err
@@ -428,6 +441,9 @@ func (a *App) postSettings(r *http.Request) (any, error) {
 			c.TrackerKey = nil
 		}
 		c.TrackerURL = s.TrackerURL
+		if newRecipes = c.RecipeURL != s.RecipeURL; newRecipes {
+			c.RecipeURL = s.RecipeURL
+		}
 		if s.OpenPages != nil {
 			c.PagesByHand = !*s.OpenPages
 		}
@@ -443,6 +459,9 @@ func (a *App) postSettings(r *http.Request) (any, error) {
 		if err := a.osrsFolder(*s.OSRSFolder); err != nil {
 			return nil, fmt.Errorf("Everything else is saved, but %w", err)
 		}
+	}
+	if newRecipes {
+		a.changeMeals(func(m *Meals) { m.Due, m.URL = true, "" })
 	}
 	wake(a.upNextWake)
 	wake(a.wallWake)
@@ -485,7 +504,7 @@ func (a *App) postLayout(r *http.Request) (any, error) {
 				return nil, errors.New("that position is off the grid")
 			}
 			if p.In != "" && p.Row+p.H-1 > gridRows {
-				return nil, errors.New("an open tile has no room below that")
+				return nil, errors.New("there's no room below that")
 			}
 		}
 		for i := range ps {
